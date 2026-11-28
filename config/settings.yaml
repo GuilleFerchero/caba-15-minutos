@@ -1,0 +1,29 @@
+# Parámetros del proyecto (sin secretos).
+crs_geografico: "EPSG:4326"
+crs_metrico: "EPSG:32721"          # UTM 21S, apto para distancias en metros
+velocidad_caminata_kmh: 4.8
+isocronas_minutos: [5, 10, 15]
+
+ciudad:
+  nombre: "Ciudad Autónoma de Buenos Aires, Argentina"
+  # [sur, oeste, norte, este] para fijar el área a mano; null usa el nombre.
+  bbox_override: null
+
+rutas:
+  cache: "cache"
+  grafo: "cache/caba_walk.graphml"
+  pois: "cache/pois_caba.gpkg"
+
+categorias_poi:
+  hospitales:
+    tag: "amenity"
+    valores: ["hospital"]
+  escuelas:
+    tag: "amenity"
+    valores: ["school"]
+  transporte:
+    tag: "public_transport"
+    valores: ["station"]
+  espacios_verdes:
+    tag: "leisure"
+    valores: ["park", "garden"]

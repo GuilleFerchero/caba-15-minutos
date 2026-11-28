@@ -1,0 +1,38 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# --- Entorno ---
+.env
+.env.*
+!.env.example
+
+# --- Datos y cache (no versionar descargas) ---
+data/interim/*
+data/processed/*
+cache/
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+
+# --- Notebooks ---
+.ipynb_checkpoints/
+
+# --- Sistema ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- IDE ---
+.vscode/
+.idea/

@@ -1,0 +1,93 @@
+"""Configuración tipada del proyecto.
+
+Lee ``config/settings.yaml`` y permite sobrescribir rutas simples mediante
+variables de entorno con prefijo ``CABA15_``.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SETTINGS_PATH = PROJECT_ROOT / "config" / "settings.yaml"
+
+
+class PoiCategory(BaseModel):
+    """Definición de una categoría de punto de interés (tag de OSM)."""
+
+    tag: str
+    valores: list[str] = Field(default_factory=list)
+
+
+class CityConfig(BaseModel):
+    """Datos de la ciudad a analizar."""
+
+    nombre: str
+    bbox_override: list[float] | None = None
+
+
+class PathsConfig(BaseModel):
+    """Rutas de cache y datos derivados."""
+
+    cache: str = "cache"
+    grafo: str = "cache/caba_walk.graphml"
+    pois: str = "cache/pois_caba.gpkg"
+
+
+class AppConfig(BaseModel):
+    """Configuración completa validada desde el YAML."""
+
+    crs_geografico: str = "EPSG:4326"
+    crs_metrico: str = "EPSG:32721"
+    velocidad_caminata_kmh: float = 4.8
+    isocronas_minutos: list[int] = Field(default_factory=lambda: [5, 10, 15])
+    ciudad: CityConfig
+    rutas: PathsConfig = Field(default_factory=PathsConfig)
+    categorias_poi: dict[str, PoiCategory] = Field(default_factory=dict)
+
+
+class Settings(BaseSettings):
+    """Ajustes de entorno que no viven en el YAML."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="CABA15_",
+        env_file=".env",
+        extra="ignore",
+    )
+
+    log_level: str = "INFO"
+    cache_dir: str | None = None
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    """Lee un YAML y devuelve un diccionario (vacío si el archivo es nulo)."""
+    with path.open("r", encoding="utf-8") as handle:
+        return yaml.safe_load(handle) or {}
+
+
+@lru_cache(maxsize=1)
+def load_config(path: Path | None = None) -> AppConfig:
+    """Carga y valida la configuración desde el YAML (cacheada en memoria)."""
+    settings_path = path or DEFAULT_SETTINGS_PATH
+    raw = _read_yaml(settings_path)
+    config = AppConfig.model_validate(raw)
+
+    env = Settings()
+    if env.cache_dir:
+        cache = Path(env.cache_dir)
+        config.rutas.cache = str(cache)
+        config.rutas.grafo = str(cache / "caba_walk.graphml")
+        config.rutas.pois = str(cache / "pois_caba.gpkg")
+    return config
+
+
+def resolve_path(relative: str) -> Path:
+    """Resuelve una ruta relativa contra la raíz del proyecto."""
+    path = Path(relative)
+    return path if path.is_absolute() else PROJECT_ROOT / path

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CABA en 15 minutos</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main id="map" aria-label="Mapa interactivo de la Ciudad de Buenos Aires"></main>
+
+  <aside id="panel">
+    <header>
+      <h1>CABA en 15 minutos</h1>
+      <p>Hacé clic en el mapa para calcular qué servicios quedan a 5, 10 y 15 minutos caminando.</p>
+    </header>
+
+    <section id="status" role="status">Listo para calcular.</section>
+
+    <section>
+      <h2>Capas</h2>
+      <ul class="layers">
+        <li><label><input type="checkbox" data-category="hospitales" checked /> Hospitales</label></li>
+        <li><label><input type="checkbox" data-category="escuelas" checked /> Escuelas</label></li>
+        <li><label><input type="checkbox" data-category="transporte" checked /> Subte / Tren</label></li>
+        <li><label><input type="checkbox" data-category="espacios_verdes" checked /> Espacios verdes</label></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Isocronas</h2>
+      <ul class="legend">
+        <li><span class="swatch" style="background:#2e7d32"></span> 5 minutos</li>
+        <li><span class="swatch" style="background:#f9a825"></span> 10 minutos</li>
+        <li><span class="swatch" style="background:#c62828"></span> 15 minutos</li>
+      </ul>
+    </section>
+
+    <section id="results" aria-live="polite"></section>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
