@@ -75,9 +75,12 @@ Respuesta (`IsochroneResponse`):
 
 ## Estado actual
 
-La estructura base está lista. El endpoint `/api/v1/isochrones` responde
-`501 Not Implemented` hasta que se implemente el motor geoespacial y exista el
-cache local de red y POIs. No se devuelven datos simulados.
+El motor geoespacial está implementado: calcula isocronas de 5, 10 y 15 minutos
+sobre la red peatonal real y filtra los POIs dentro de cada polígono. El endpoint
+`/api/v1/isochrones` responde `200` si existe el cache local de red y POIs, o
+`503` con instrucciones para generarlo. No se devuelven datos simulados.
+
+Cada POI incluye en `props.minutos` el primer minuto de isocrona que lo alcanza.
 
 ## Subagentes de opencode
 

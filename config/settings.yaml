@@ -3,6 +3,7 @@ crs_geografico: "EPSG:4326"
 crs_metrico: "EPSG:32721"          # UTM 21S, apto para distancias en metros
 velocidad_caminata_kmh: 4.8
 isocronas_minutos: [5, 10, 15]
+isocrona_ratio_concavidad: 0.3     # 0 = muy cóncavo, 1 = convex hull
 
 ciudad:
   nombre: "Ciudad Autónoma de Buenos Aires, Argentina"

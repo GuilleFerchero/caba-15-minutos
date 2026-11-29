@@ -92,7 +92,9 @@ function drawPois(pois) {
         fillOpacity: 0.85,
         weight: 1,
       });
-      marker.bindPopup(`<strong>${poi.nombre || label}</strong><br>${label}`);
+      const minutes = poi.props?.minutos;
+      const detail = minutes ? `${label} · a ${minutes} min` : label;
+      marker.bindPopup(`<strong>${poi.nombre || label}</strong><br>${detail}`);
       marker.addTo(poiGroups[key]);
     });
     total += items.length;

@@ -1,8 +1,44 @@
-"""Pruebas básicas de la API."""
+"""Pruebas de la API."""
 
 from __future__ import annotations
 
+import geopandas as gpd
+import pytest
 from fastapi.testclient import TestClient
+from shapely.geometry import Point
+
+from caba15.config import load_config
+from caba15.geo.graph import GraphNotFoundError
+
+
+def _fake_isochrones() -> gpd.GeoDataFrame:
+    """Isocronas de prueba en el CRS métrico."""
+    config = load_config()
+    return gpd.GeoDataFrame(
+        [
+            {"minutes": 5, "geometry": Point(0, 0).buffer(100)},
+            {"minutes": 10, "geometry": Point(0, 0).buffer(200)},
+        ],
+        geometry="geometry",
+        crs=config.crs_metrico,
+    )
+
+
+def _fake_pois() -> gpd.GeoDataFrame:
+    """POIs de prueba en el CRS métrico."""
+    config = load_config()
+    return gpd.GeoDataFrame(
+        [
+            {
+                "categoria": "hospitales",
+                "nombre": "Hospital de prueba",
+                "geometry": Point(0, 0),
+            },
+            {"categoria": "escuelas", "nombre": None, "geometry": Point(50, 50)},
+        ],
+        geometry="geometry",
+        crs=config.crs_metrico,
+    )
 
 
 def test_health(client: TestClient) -> None:
@@ -21,10 +57,37 @@ def test_isochrones_rechaza_minutos_invalidos(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_isochrones_sin_motor(client: TestClient) -> None:
-    """Mientras falte el motor, el endpoint responde 501."""
+def test_isochrones_ok(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con el motor mockeado, el endpoint devuelve el contrato completo."""
+    import caba15.api.routes.isochrones as route
+
+    monkeypatch.setattr(route, "compute_isochrones", lambda *args, **kwargs: _fake_isochrones())
+    monkeypatch.setattr(route, "load_pois", _fake_pois)
+
     response = client.get(
         "/api/v1/isochrones",
         params={"lat": -34.6037, "lon": -58.3816},
     )
-    assert response.status_code == 501
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [item["minutes"] for item in payload["isochrones"]] == [5, 10]
+    assert len(payload["pois"]["hospitales"]) == 1
+    assert payload["pois"]["hospitales"][0]["props"]["minutos"] == 5
+    assert payload["pois"]["transporte"] == []
+
+
+def test_isochrones_sin_cache(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si falta el cache, el endpoint responde 503 con un mensaje claro."""
+    import caba15.api.routes.isochrones as route
+
+    def _raise(*args: object, **kwargs: object) -> None:
+        raise GraphNotFoundError("Falta el grafo")
+
+    monkeypatch.setattr(route, "compute_isochrones", _raise)
+
+    response = client.get(
+        "/api/v1/isochrones",
+        params={"lat": -34.6037, "lon": -58.3816},
+    )
+    assert response.status_code == 503

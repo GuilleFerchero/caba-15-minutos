@@ -47,6 +47,7 @@ class AppConfig(BaseModel):
     crs_metrico: str = "EPSG:32721"
     velocidad_caminata_kmh: float = 4.8
     isocronas_minutos: list[int] = Field(default_factory=lambda: [5, 10, 15])
+    isocrona_ratio_concavidad: float = 0.3
     ciudad: CityConfig
     rutas: PathsConfig = Field(default_factory=PathsConfig)
     categorias_poi: dict[str, PoiCategory] = Field(default_factory=dict)

@@ -6,8 +6,12 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Query
 
-from caba15.api.schemas import IsochroneResponse
+from caba15.api.schemas import IsochronePolygon, IsochroneResponse
 from caba15.config import load_config
+from caba15.geo.graph import GraphNotFoundError
+from caba15.geo.isochrones import compute_isochrones
+from caba15.geo.pois import PoisNotFoundError, collect_pois_by_isochrone, load_pois
+from caba15.geo.projection import to_wgs84
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/isochrones", tags=["isocronas"])
@@ -37,18 +41,25 @@ def get_isochrones(
     lon: float = Query(..., ge=-180, le=180, description="Longitud del origen"),
     minutes: str = Query("5,10,15", description="Minutos separados por coma"),
 ) -> IsochroneResponse:
-    """Calcula isocronas caminables y POIs alcanzables desde un punto.
-
-    Por ahora responde 501 hasta que el motor geoespacial esté implementado y
-    exista el cache local de red y POIs.
-    """
+    """Calcula isocronas caminables y POIs alcanzables desde un punto."""
     parsed = _parse_minutes(minutes)
     logger.info("Solicitud de isocronas en (%s, %s) para %s", lat, lon, parsed)
-    raise HTTPException(
-        status_code=501,
-        detail=(
-            "El motor geoespacial todavía no está implementado. "
-            "Descargá la red con scripts/download_graph.py y los POIs con "
-            "scripts/download_pois.py."
-        ),
+
+    try:
+        isochrones_metric = compute_isochrones(lat, lon, parsed)
+        pois = load_pois()
+    except (GraphNotFoundError, PoisNotFoundError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    isochrones_wgs = to_wgs84(isochrones_metric)
+    return IsochroneResponse(
+        origin={"lat": lat, "lon": lon},
+        isochrones=[
+            IsochronePolygon(
+                minutes=int(row["minutes"]),
+                geometry=row.geometry.__geo_interface__,
+            )
+            for _, row in isochrones_wgs.sort_values("minutes").iterrows()
+        ],
+        pois=collect_pois_by_isochrone(pois, isochrones_metric),
     )
