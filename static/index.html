@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CABA en 15 minutos</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -13,19 +15,18 @@
   <aside id="panel">
     <header>
       <h1>CABA en 15 minutos</h1>
-      <p>Hacé clic en el mapa para calcular qué servicios quedan a 5, 10 y 15 minutos caminando.</p>
+      <p>Elegí las categorías y hacé clic en el mapa para ver qué queda a 5, 10 y 15 minutos caminando.</p>
     </header>
 
-    <section id="status" role="status">Listo para calcular.</section>
+    <section id="status" role="status">Cargando categorías...</section>
 
     <section>
       <h2>Capas</h2>
-      <ul class="layers">
-        <li><label><input type="checkbox" data-category="hospitales" checked /> Hospitales</label></li>
-        <li><label><input type="checkbox" data-category="escuelas" checked /> Escuelas</label></li>
-        <li><label><input type="checkbox" data-category="transporte" checked /> Subte / Tren</label></li>
-        <li><label><input type="checkbox" data-category="espacios_verdes" checked /> Espacios verdes</label></li>
-      </ul>
+      <div class="layer-actions">
+        <button type="button" id="select-all">Todas</button>
+        <button type="button" id="select-none">Ninguna</button>
+      </div>
+      <ul id="layers" class="layers"></ul>
     </section>
 
     <section>
@@ -41,6 +42,7 @@
   </aside>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

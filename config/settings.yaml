@@ -14,17 +14,65 @@ rutas:
   cache: "cache"
   grafo: "cache/caba_walk.graphml"
   pois: "cache/pois_caba.gpkg"
+  bus_stops: "cache/bus_stops.gpkg"
 
+# Cada categoría admite varios tags de OSM en formato {clave_osm: [valores]}.
+# La key de cada categoría se usa como identificador en la API y el frontend.
 categorias_poi:
-  hospitales:
-    tag: "amenity"
-    valores: ["hospital"]
-  escuelas:
-    tag: "amenity"
-    valores: ["school"]
+  salud:
+    etiqueta: "Salud"
+    icono: "🏥"
+    color: "#d32f2f"
+    tags:
+      amenity: ["hospital", "clinic"]
+  educacion:
+    etiqueta: "Educación"
+    icono: "🎓"
+    color: "#1976d2"
+    tags:
+      amenity: ["school", "university", "college", "kindergarten"]
   transporte:
-    tag: "public_transport"
-    valores: ["station"]
+    etiqueta: "Transporte"
+    icono: "🚌"
+    color: "#6a1b9a"
+    tags:
+      # Subte y tren desde OSM. Las paradas de colectivo vienen del CSV
+      # oficial de CABA (scripts/download_bus_stops.py).
+      public_transport: ["station"]
+      railway: ["station", "subway_entrance", "halt"]
   espacios_verdes:
-    tag: "leisure"
-    valores: ["park", "garden"]
+    etiqueta: "Espacios verdes"
+    icono: "🌳"
+    color: "#2e7d32"
+    tags:
+      leisure: ["park", "garden", "playground"]
+  gastronomia:
+    etiqueta: "Gastronomía"
+    icono: "🍽️"
+    color: "#ef6c00"
+    tags:
+      amenity: ["restaurant", "cafe", "bar", "pub", "fast_food", "food_court"]
+  comercios:
+    etiqueta: "Comercios"
+    icono: "🛒"
+    color: "#00838f"
+    tags:
+      shop:
+        [
+          "supermarket",
+          "convenience",
+          "bakery",
+          "butcher",
+          "greengrocer",
+          "mall",
+          "department_store",
+          "marketplace",
+        ]
+      amenity: ["marketplace"]
+  oficinas_publicas:
+    etiqueta: "Oficinas públicas"
+    icono: "🏛️"
+    color: "#5d4037"
+    tags:
+      office: ["government", "diplomatic", "administrative"]
+      amenity: ["townhall", "courthouse", "police", "post_office"]

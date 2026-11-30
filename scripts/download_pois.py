@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import time
 
 import geopandas as gpd
 import osmnx as ox
@@ -17,6 +18,9 @@ from caba15.config import load_config, resolve_path
 from caba15.utils.logging import configure_logging
 
 logger = logging.getLogger(__name__)
+
+RETRIES = 3
+RETRY_BACKOFF_S = 5.0
 
 
 def _extract_name(row: pd.Series) -> str | None:
@@ -28,6 +32,22 @@ def _extract_name(row: pd.Series) -> str | None:
     return None
 
 
+def _download_tag(place: str, tag: str, values: list[str]) -> gpd.GeoDataFrame:
+    """Descarga los features de un tag de OSM con reintentos ante fallos de red."""
+    tags = {tag: values}
+    for attempt in range(1, RETRIES + 1):
+        try:
+            logger.info("Descargando %s=%s (intento %s)", tag, values, attempt)
+            return ox.features_from_place(place, tags=tags)
+        except Exception as exc:  # noqa: BLE001 - se reintenta cualquier fallo de red
+            if attempt == RETRIES:
+                raise
+            wait = RETRY_BACKOFF_S * attempt
+            logger.warning("Falló %s (%s). Reintento en %.0fs.", tag, exc, wait)
+            time.sleep(wait)
+    raise RuntimeError("Descarga inalcanzable")  # pragma: no cover
+
+
 def main() -> None:
     """Descarga los POIs por categoría y los guarda en un GeoPackage."""
     parser = argparse.ArgumentParser(description="Descarga los POIs de CABA.")
@@ -36,40 +56,85 @@ def main() -> None:
         action="store_true",
         help="Vuelve a descargar aunque exista el cache.",
     )
+    parser.add_argument(
+        "--categorias",
+        nargs="+",
+        help="Re-descarga solo estas categorías y las mergea con el cache existente.",
+    )
     args = parser.parse_args()
 
     config = load_config()
     configure_logging()
     target = resolve_path(config.rutas.pois)
 
-    if target.exists() and not args.force:
+    if args.categorias:
+        invalid = [c for c in args.categorias if c not in config.categorias_poi]
+        if invalid:
+            raise SystemExit(
+                f"Categorías inválidas: {invalid}. Válidas: {list(config.categorias_poi)}."
+            )
+        selected = args.categorias
+    else:
+        selected = list(config.categorias_poi)
+
+    if target.exists() and not args.force and not args.categorias:
         logger.info("Los POIs ya existen en %s. Usá --force para regenerarlos.", target)
         return
 
     frames: list[gpd.GeoDataFrame] = []
-    for categoria, definicion in config.categorias_poi.items():
-        tags = {definicion.tag: definicion.valores}
-        logger.info("Descargando categoría %s con tags %s", categoria, tags)
-        gdf = ox.features_from_place(config.ciudad.nombre, tags=tags)
-        if gdf.empty:
+    for categoria in selected:
+        definicion = config.categorias_poi[categoria]
+        category_frames: list[gpd.GeoDataFrame] = []
+        for tag, values in definicion.tags.items():
+            gdf = _download_tag(config.ciudad.nombre, tag, values)
+            if gdf.empty:
+                logger.warning(
+                    "La categoría %s no devolvió resultados para %s=%s.",
+                    categoria,
+                    tag,
+                    values,
+                )
+                continue
+            category_frames.append(gdf)
+
+        if not category_frames:
             logger.warning("La categoría %s no devolvió resultados.", categoria)
             continue
-        gdf = gdf.reset_index(drop=True)
-        gdf["categoria"] = categoria
-        gdf["nombre"] = gdf.apply(_extract_name, axis=1)
-        frames.append(
-            gdf[["categoria", "nombre", "geometry"]].to_crs(config.crs_geografico)
-        )
+
+        # Varias consultas pueden devolver el mismo objeto: se deduplica por osmid.
+        combined = gpd.GeoDataFrame(pd.concat(category_frames, ignore_index=False))
+        combined = combined[~combined.index.duplicated(keep="first")].reset_index(drop=True)
+        combined["categoria"] = categoria
+        combined["nombre"] = combined.apply(_extract_name, axis=1)
+        frames.append(combined[["categoria", "nombre", "geometry"]].to_crs(config.crs_geografico))
+        logger.info("Categoría %s: %s POIs.", categoria, len(frames[-1]))
 
     if not frames:
-        raise SystemExit("No se descargó ningún POI.")
+        raise SystemExit("No se descargó ningún POI; no se modificó el cache.")
 
-    target.parent.mkdir(parents=True, exist_ok=True)
-    pois = gpd.GeoDataFrame(
+    new_pois = gpd.GeoDataFrame(
         pd.concat(frames, ignore_index=True),
         crs=config.crs_geografico,
     )
-    pois.to_file(target, layer="pois", driver="GPKG")
+
+    if args.categorias and target.exists():
+        existing = gpd.read_file(target).to_crs(config.crs_geografico)
+        existing = existing[~existing["categoria"].isin(selected)]
+        pois = gpd.GeoDataFrame(
+            pd.concat([existing, new_pois], ignore_index=True),
+            crs=config.crs_geografico,
+        )
+        logger.info("Cache mergeado con las categorías %s.", selected)
+    else:
+        pois = new_pois
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Se escribe en un temporal y luego se reemplaza para no romper el cache.
+    tmp = target.with_name(f"{target.stem}.tmp{target.suffix}")
+    if tmp.exists():
+        tmp.unlink()
+    pois.to_file(tmp, layer="pois", driver="GPKG")
+    tmp.replace(target)
     logger.info("POIs guardados en %s (%s filas).", target, len(pois))
 
 

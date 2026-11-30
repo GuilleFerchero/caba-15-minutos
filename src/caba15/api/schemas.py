@@ -13,6 +13,15 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
 
 
+class PoiCategoryInfo(BaseModel):
+    """Metadatos de una categoría de POI para el panel y el mapa."""
+
+    key: str
+    etiqueta: str
+    icono: str
+    color: str
+
+
 class PoiFeature(BaseModel):
     """Punto de interés listo para dibujar en Leaflet."""
 

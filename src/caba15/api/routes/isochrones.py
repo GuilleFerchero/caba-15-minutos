@@ -35,15 +35,46 @@ def _parse_minutes(raw: str) -> list[int]:
     return values
 
 
+def _parse_categories(raw: str | None) -> list[str] | None:
+    """Convierte 'salud,transporte' en una lista validada contra la configuración.
+
+    Devuelve ``None`` cuando no se pide filtro (todas las categorías).
+    """
+    if raw is None or not raw.strip():
+        return None
+    allowed = list(load_config().categorias_poi)
+    values = [part.strip() for part in raw.split(",") if part.strip()]
+    if not values:
+        return None
+    invalid = [value for value in values if value not in allowed]
+    if invalid:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Categorías inválidas: {invalid}. Válidas: {allowed}.",
+        )
+    return sorted(set(values))
+
+
 @router.get("", response_model=IsochroneResponse)
 def get_isochrones(
     lat: float = Query(..., ge=-90, le=90, description="Latitud del origen"),
     lon: float = Query(..., ge=-180, le=180, description="Longitud del origen"),
     minutes: str = Query("5,10,15", description="Minutos separados por coma"),
+    categorias: str | None = Query(
+        None,
+        description="Categorías separadas por coma; vacío o ausente devuelve todas.",
+    ),
 ) -> IsochroneResponse:
     """Calcula isocronas caminables y POIs alcanzables desde un punto."""
     parsed = _parse_minutes(minutes)
-    logger.info("Solicitud de isocronas en (%s, %s) para %s", lat, lon, parsed)
+    parsed_categories = _parse_categories(categorias)
+    logger.info(
+        "Solicitud de isocronas en (%s, %s) para %s y categorías %s",
+        lat,
+        lon,
+        parsed,
+        parsed_categories or "todas",
+    )
 
     try:
         isochrones_metric = compute_isochrones(lat, lon, parsed)
@@ -61,5 +92,5 @@ def get_isochrones(
             )
             for _, row in isochrones_wgs.sort_values("minutes").iterrows()
         ],
-        pois=collect_pois_by_isochrone(pois, isochrones_metric),
+        pois=collect_pois_by_isochrone(pois, isochrones_metric, parsed_categories),
     )

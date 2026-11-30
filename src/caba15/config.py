@@ -19,10 +19,16 @@ DEFAULT_SETTINGS_PATH = PROJECT_ROOT / "config" / "settings.yaml"
 
 
 class PoiCategory(BaseModel):
-    """Definición de una categoría de punto de interés (tag de OSM)."""
+    """Definición de una categoría de punto de interés (tags de OSM).
 
-    tag: str
-    valores: list[str] = Field(default_factory=list)
+    ``tags`` admite varias claves de OSM por categoría, por ejemplo
+    ``{"amenity": ["restaurant", "cafe"], "shop": ["supermarket"]}``.
+    """
+
+    etiqueta: str
+    icono: str = "📍"
+    color: str = "#455a64"
+    tags: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class CityConfig(BaseModel):
@@ -38,6 +44,7 @@ class PathsConfig(BaseModel):
     cache: str = "cache"
     grafo: str = "cache/caba_walk.graphml"
     pois: str = "cache/pois_caba.gpkg"
+    bus_stops: str = "cache/bus_stops.gpkg"
 
 
 class AppConfig(BaseModel):

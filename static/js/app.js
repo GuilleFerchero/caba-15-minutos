@@ -1,15 +1,11 @@
 /**
  * Mapa interactivo de isocronas caminables de CABA.
- * Un clic consulta la API y dibuja isocronas y POIs.
+ * Un clic consulta la API y dibuja isocronas y POIs de las categorías tildadas.
  */
 
-const API_URL = "/api/v1/isochrones";
-const CATEGORIES = [
-  { key: "hospitales", label: "Hospitales", color: "#d32f2f" },
-  { key: "escuelas", label: "Escuelas", color: "#1976d2" },
-  { key: "transporte", label: "Subte / Tren", color: "#6a1b9a" },
-  { key: "espacios_verdes", label: "Espacios verdes", color: "#2e7d32" },
-];
+const ISO_API_URL = "/api/v1/isochrones";
+const CATEGORIES_API_URL = "/api/v1/categorias";
+const DEFAULT_CHECKED = new Set(["salud", "educacion", "espacios_verdes"]);
 const ISO_COLORS = { 5: "#2e7d32", 10: "#f9a825", 15: "#c62828" };
 
 const map = L.map("map").setView([-34.6037, -58.3816], 12);
@@ -21,13 +17,11 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 
 const statusEl = document.getElementById("status");
 const resultsEl = document.getElementById("results");
+const layersEl = document.getElementById("layers");
 
 const isoGroup = L.layerGroup().addTo(map);
 const poiGroups = {};
-CATEGORIES.forEach(({ key }) => {
-  poiGroups[key] = L.layerGroup().addTo(map);
-});
-
+let categories = [];
 let originMarker = null;
 
 /** Actualiza el mensaje de estado del panel. */
@@ -52,14 +46,77 @@ function setOrigin(latlng) {
   }
 }
 
-/** Consulta la API para el punto elegido. */
-async function requestIsochrones(latlng) {
+/** Crea el ícono emoji de una categoría para el mapa. */
+function categoryIcon(category) {
+  return L.divIcon({
+    className: "poi-icon",
+    html: `<span style="background:${category.color}">${category.icono}</span>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -13],
+  });
+}
+
+/** Construye los checkboxes y los grupos de capas a partir de las categorías. */
+function buildCategories(list) {
+  categories = list;
+  list.forEach((category) => {
+    const group = L.markerClusterGroup({
+      showCoverageOnHover: false,
+      maxClusterRadius: 50,
+    });
+    poiGroups[category.key] = group;
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.dataset.category = category.key;
+    input.checked = DEFAULT_CHECKED.has(category.key);
+    input.addEventListener("change", () => toggleCategory(category.key, input.checked));
+
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    icon.textContent = category.icono;
+
+    const label = document.createElement("label");
+    label.append(input, icon, document.createTextNode(category.etiqueta));
+
+    const item = document.createElement("li");
+    item.append(label);
+    layersEl.append(item);
+
+    if (input.checked) {
+      group.addTo(map);
+    }
+  });
+}
+
+/** Muestra u oculta la capa de una categoría ya cargada. */
+function toggleCategory(key, checked) {
+  const group = poiGroups[key];
+  if (!group) return;
+  if (checked) {
+    group.addTo(map);
+  } else {
+    map.removeLayer(group);
+  }
+}
+
+/** Devuelve las keys de las categorías tildadas. */
+function selectedCategories() {
+  return [...layersEl.querySelectorAll("input[data-category]:checked")].map(
+    (input) => input.dataset.category,
+  );
+}
+
+/** Consulta la API para el punto y las categorías elegidas. */
+async function requestIsochrones(latlng, keys) {
   const params = new URLSearchParams({
     lat: latlng.lat.toFixed(6),
     lon: latlng.lng.toFixed(6),
     minutes: "5,10,15",
+    categorias: keys.join(","),
   });
-  const response = await fetch(`${API_URL}?${params.toString()}`);
+  const response = await fetch(`${ISO_API_URL}?${params.toString()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(payload.detail || `Error ${response.status}`);
@@ -79,43 +136,64 @@ function drawIsochrones(isochrones) {
   });
 }
 
+/** Arma el HTML del popup, incluyendo líneas y sentido de colectivos. */
+function popupHtml(category, poi) {
+  const title = `<strong>${category.icono} ${poi.nombre || category.etiqueta}</strong>`;
+  const minutes = poi.props?.minutos;
+  const minutesLine = minutes ? `<br><em>a ${minutes} min</em>` : "";
+  const lineas = poi.props?.lineas;
+  if (Array.isArray(lineas) && lineas.length) {
+    const rows = lineas
+      .map((item) => {
+        const sentido = item.sentido ? ` · ${item.sentido}` : "";
+        return `Línea ${item.linea}${sentido}`;
+      })
+      .join("<br>");
+    return `${title}<br>${rows}${minutesLine}`;
+  }
+  return `${title}<br>${category.etiqueta}${minutesLine}`;
+}
+
 /** Dibuja los POIs por categoría y devuelve el total. */
 function drawPois(pois) {
   let total = 0;
-  CATEGORIES.forEach(({ key, label, color }) => {
-    const items = pois?.[key] || [];
+  categories.forEach((category) => {
+    const items = pois?.[category.key] || [];
+    const group = poiGroups[category.key];
+    if (!group) return;
     items.forEach((poi) => {
-      const marker = L.circleMarker([poi.lat, poi.lon], {
-        radius: 5,
-        color,
-        fillColor: color,
-        fillOpacity: 0.85,
-        weight: 1,
-      });
-      const minutes = poi.props?.minutos;
-      const detail = minutes ? `${label} · a ${minutes} min` : label;
-      marker.bindPopup(`<strong>${poi.nombre || label}</strong><br>${detail}`);
-      marker.addTo(poiGroups[key]);
+      const marker = L.marker([poi.lat, poi.lon], { icon: categoryIcon(category) });
+      marker.bindPopup(popupHtml(category, poi));
+      group.addLayer(marker);
     });
     total += items.length;
   });
   return total;
 }
 
-/** Muestra el conteo de POIs por categoría. */
+/** Muestra el conteo de POIs por categoría consultada. */
 function renderSummary(payload) {
-  resultsEl.textContent = CATEGORIES.map(
-    ({ key, label }) => `${label}: ${(payload.pois?.[key] || []).length}`,
-  ).join(" · ");
+  resultsEl.textContent = categories
+    .filter((category) => payload.pois?.[category.key])
+    .map(
+      (category) =>
+        `${category.icono} ${category.etiqueta}: ${payload.pois[category.key].length}`,
+    )
+    .join(" · ");
 }
 
 /** Maneja el clic en el mapa: calcula y renderiza el resultado. */
 async function handleMapClick(event) {
+  const keys = selectedCategories();
+  if (!keys.length) {
+    setStatus("Elegí al menos una categoría en el panel.", true);
+    return;
+  }
   setOrigin(event.latlng);
   setStatus("Calculando isocronas...");
   clearResults();
   try {
-    const payload = await requestIsochrones(event.latlng);
+    const payload = await requestIsochrones(event.latlng, keys);
     drawIsochrones(payload.isochrones);
     const total = drawPois(payload.pois);
     renderSummary(payload);
@@ -125,16 +203,29 @@ async function handleMapClick(event) {
   }
 }
 
-map.on("click", handleMapClick);
-
-document.querySelectorAll("[data-category]").forEach((input) => {
-  input.addEventListener("change", () => {
-    const group = poiGroups[input.dataset.category];
-    if (!group) return;
-    if (input.checked) {
-      group.addTo(map);
-    } else {
-      map.removeLayer(group);
-    }
+/** Tilda o destilda todas las categorías. */
+function selectAll(checked) {
+  layersEl.querySelectorAll("input[data-category]").forEach((input) => {
+    input.checked = checked;
+    toggleCategory(input.dataset.category, checked);
   });
-});
+}
+
+/** Carga las categorías desde la API y prepara el panel. */
+async function init() {
+  try {
+    const response = await fetch(CATEGORIES_API_URL);
+    if (!response.ok) {
+      throw new Error(`Error ${response.status}`);
+    }
+    buildCategories(await response.json());
+    map.on("click", handleMapClick);
+    document.getElementById("select-all").addEventListener("click", () => selectAll(true));
+    document.getElementById("select-none").addEventListener("click", () => selectAll(false));
+    setStatus("Listo para calcular.");
+  } catch (error) {
+    setStatus(`No se pudieron cargar las categorías: ${error.message}`, true);
+  }
+}
+
+init();

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
+import pandas as pd
 from shapely.geometry.base import BaseGeometry
 
 from caba15.config import load_config, resolve_path
+from caba15.geo.bus_stops import load_bus_stops
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +29,7 @@ def pois_path() -> Path:
 
 @lru_cache(maxsize=1)
 def load_pois() -> gpd.GeoDataFrame:
-    """Carga todos los POIs cacheados con su categoría (cacheado)."""
+    """Carga los POIs cacheados y suma las paradas de colectivo (cacheado)."""
     path = pois_path()
     if not path.exists():
         raise PoisNotFoundError(
@@ -34,7 +37,22 @@ def load_pois() -> gpd.GeoDataFrame:
             "Ejecutá 'python scripts/download_pois.py' primero."
         )
     logger.info("Cargando POIs desde %s", path)
-    return gpd.read_file(path)
+    pois = gpd.read_file(path)
+    if "props" not in pois.columns:
+        pois["props"] = None
+
+    bus_stops = load_bus_stops()
+    if not bus_stops.empty:
+        bus_stops = bus_stops.to_crs(pois.crs).copy()
+        bus_stops["categoria"] = "transporte"
+        if "props" not in bus_stops.columns:
+            bus_stops["props"] = None
+        pois = gpd.GeoDataFrame(
+            pd.concat([pois, bus_stops], ignore_index=True),
+            crs=pois.crs,
+        )
+        logger.info("Paradas de colectivo sumadas a transporte: %s", len(bus_stops))
+    return pois
 
 
 def filter_pois_within(
@@ -55,18 +73,25 @@ def filter_pois_within(
 def collect_pois_by_isochrone(
     pois: gpd.GeoDataFrame,
     isochrones: gpd.GeoDataFrame,
+    categorias: list[str] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Agrupa POIs por categoría y anota el primer minuto que los alcanza.
 
     Args:
         pois: POIs con columnas ``categoria`` y ``nombre``.
         isochrones: Polígonos en el CRS métrico con columna ``minutes``.
+        categorias: Subconjunto de categorías a devolver. ``None`` devuelve
+            todas las configuradas.
 
     Returns:
         Diccionario por categoría con features listas para el contrato de la
         API. Cada POI incluye en ``props`` el minuto mínimo que lo contiene.
     """
     config = load_config()
+    selected_categories = categorias or list(config.categorias_poi)
+    if categorias:
+        pois = pois[pois["categoria"].isin(categorias)]
+
     projected = pois.to_crs(isochrones.crs).copy()
     # Se clasifica por el punto representativo, igual que el marcador dibujado.
     projected["geometry"] = projected.geometry.representative_point()
@@ -79,7 +104,7 @@ def collect_pois_by_isochrone(
             assigned.setdefault(index, int(isochrone["minutes"]))
 
     result: dict[str, list[dict[str, Any]]] = {
-        categoria: [] for categoria in config.categorias_poi
+        categoria: [] for categoria in selected_categories
     }
     if not assigned:
         return result
@@ -91,13 +116,23 @@ def collect_pois_by_isochrone(
     for _, row in selected_wgs.iterrows():
         categoria = str(row["categoria"])
         nombre = row["nombre"] if isinstance(row["nombre"], str) else None
+        extra_props: dict[str, Any] = {}
+        raw_props = row.get("props")
+        if isinstance(raw_props, str) and raw_props.strip():
+            try:
+                parsed = json.loads(raw_props)
+            except json.JSONDecodeError:
+                logger.warning("props inválidas para %s: %r", nombre, raw_props)
+            else:
+                if isinstance(parsed, dict):
+                    extra_props = parsed
         result.setdefault(categoria, []).append(
             {
                 "nombre": nombre,
                 "categoria": categoria,
                 "lat": float(row.geometry.y),
                 "lon": float(row.geometry.x),
-                "props": {"minutos": int(row["minutos"])},
+                "props": {**extra_props, "minutos": int(row["minutos"])},
             }
         )
     return result

@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from caba15 import __version__
-from caba15.api.routes import health, isochrones
+from caba15.api.routes import categorias, health, isochrones
 from caba15.config import PROJECT_ROOT, Settings, load_config, resolve_path
 from caba15.utils.logging import configure_logging
 
@@ -37,6 +37,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(categorias.router, prefix="/api/v1")
 app.include_router(isochrones.router, prefix="/api/v1")
 
 if STATIC_DIR.exists():
