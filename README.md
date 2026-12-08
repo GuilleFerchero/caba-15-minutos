@@ -5,6 +5,8 @@ El usuario hace clic en cualquier punto del mapa y ve la **isocrona de 15
 minutos a pie** con todos los servicios alcanzables, una barra lateral para
 filtrarlos y un gráfico de torta o barras con la composición del área.
 
+**Demo:** <https://guilleferchero.github.io/caba-15-minutos/>
+
 La aplicación publicada es **100 % estática**: las isocronas se precomputan
 sobre una grilla de 200 m y se sirven como JSON desde GitHub Pages o Vercel.
 El backend FastAPI queda disponible para desarrollo y análisis.
@@ -89,13 +91,15 @@ python scripts/build_static.py --force --con-paradas
 ## Publicación
 
 **GitHub Pages**: el workflow `.github/workflows/deploy-pages.yml` publica
-`static/` en cada push a `main`. Hay que habilitar Pages con origen "GitHub
-Actions" (el workflow intenta habilitarlo automáticamente). La app queda en
-`https://<usuario>.github.io/caba-15-minutos/`.
+`static/` en cada push a `main`. La app está en
+<https://guilleferchero.github.io/caba-15-minutos/>. En el plan gratuito Pages
+solo funciona en repos públicos y el `GITHUB_TOKEN` no puede crear el sitio:
+la primera vez hay que habilitarlo en Settings → Pages → Source "GitHub
+Actions".
 
-**Vercel**: importá el repositorio; `vercel.json` indica `outputDirectory:
-"static"`. Alternativa: en el panel de Vercel, configurá el *Root Directory*
-como `static` y dejá el build command vacío.
+**Vercel**: importá el repositorio desde la raíz; `vercel.json` ya indica
+`outputDirectory: "static"`. Si lo configurás a mano, dejá el Root Directory
+en la raíz y el Output Directory en `static`.
 
 Los datos de `static/data/` se versionan para que el deploy no dependa del
 cache local ni de volver a descargar OSM.
@@ -180,6 +184,8 @@ La app publicada usa un export precomputado:
 - **Barra lateral** con filtros, tabla de proporciones y gráfico de torta o
   barras (Chart.js). El clic se ajusta a la celda más cercana y el mapa hace
   zoom a la isocrona.
+- **Distancia en los popups**: metros y cuadras aproximadas en línea recta
+  (1 cuadra ≈ 100 m) desde el punto elegido.
 
 Con el export por defecto (sin paradas) son 17.099 POIs y 5,86 MB en total,
 0,87 MB comprimidos. Los datos de `static/data/` se versionan; `cache/` no.
@@ -204,3 +210,11 @@ colectivo provienen del dataset "Colectivos: paradas" de
 [Buenos Aires Data](https://data.buenosaires.gob.ar/), bajo CC-BY-2.5-AR. Las
 descargas se guardan en `cache/` y no se versionan. El directorio `data/raw/` no
 se modifica.
+
+## Autor
+
+Guille Ferchero
+
+- Mail: [guilleferchero@gmail.com](mailto:guilleferchero@gmail.com)
+- LinkedIn: <https://www.linkedin.com/in/guilleferchero/>
+- GitHub: <https://github.com/GuilleFerchero>
