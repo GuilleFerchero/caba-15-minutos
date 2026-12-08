@@ -27,9 +27,14 @@ def pois_path() -> Path:
     return resolve_path(load_config().rutas.pois)
 
 
-@lru_cache(maxsize=1)
-def load_pois() -> gpd.GeoDataFrame:
-    """Carga los POIs cacheados y suma las paradas de colectivo (cacheado)."""
+@lru_cache(maxsize=2)
+def load_pois(include_bus_stops: bool = True) -> gpd.GeoDataFrame:
+    """Carga los POIs cacheados y, opcionalmente, suma las paradas de colectivo.
+
+    Args:
+        include_bus_stops: Si es ``False`` omite las paradas de colectivo, lo
+            que permite exportar una versión más liviana del mapa.
+    """
     path = pois_path()
     if not path.exists():
         raise PoisNotFoundError(
@@ -40,6 +45,10 @@ def load_pois() -> gpd.GeoDataFrame:
     pois = gpd.read_file(path)
     if "props" not in pois.columns:
         pois["props"] = None
+
+    if not include_bus_stops:
+        logger.info("Paradas de colectivo omitidas por configuración")
+        return pois
 
     bus_stops = load_bus_stops()
     if not bus_stops.empty:

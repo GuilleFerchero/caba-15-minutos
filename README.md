@@ -1,15 +1,20 @@
 # CABA en 15 minutos
 
 Analizador de accesibilidad peatonal para la Ciudad Autónoma de Buenos Aires.
-El usuario hace clic en un punto del mapa y la API calcula las isocronas
-caminables de **5, 10 y 15 minutos**, mostrando qué hospitales, escuelas,
-estaciones de subte/tren y espacios verdes quedan dentro de cada una.
+El usuario hace clic en cualquier punto del mapa y ve la **isocrona de 15
+minutos a pie** con todos los servicios alcanzables, una barra lateral para
+filtrarlos y un gráfico de torta o barras con la composición del área.
+
+La aplicación publicada es **100 % estática**: las isocronas se precomputan
+sobre una grilla de 200 m y se sirven como JSON desde GitHub Pages o Vercel.
+El backend FastAPI queda disponible para desarrollo y análisis.
 
 ## Stack
 
-- **Backend**: FastAPI + Uvicorn.
+- **Datos estáticos**: `src/caba15/static_export.py` + `scripts/build_static.py`.
 - **Motor geoespacial**: OSMnx, GeoPandas, Shapely, NetworkX.
-- **Frontend**: HTML/CSS/JS vanilla + Leaflet por CDN (sin build step).
+- **Backend opcional**: FastAPI + Uvicorn.
+- **Frontend**: HTML/CSS/JS vanilla + Leaflet, Turf.js y Chart.js por CDN (sin build step).
 
 ## Estructura
 
@@ -22,9 +27,11 @@ caba-15-minutos/
 ├── src/caba15/
 │   ├── api/                    # FastAPI: main, schemas y rutas
 │   ├── geo/                    # grafo, isocronas, POIs y proyecciones
+│   ├── static_export.py        # grilla, isocronas y export JSON
 │   └── utils/                  # logging y helpers
-├── static/                     # mapa Leaflet
-└── tests/                      # pruebas de API y de humo del motor
+├── static/                     # app estática (HTML/CSS/JS + data/)
+│   └── data/                   # grid, chunks de isocronas y POIs generados
+└── tests/                      # pruebas de API, motor y export estático
 ```
 
 ## Puesta en marcha
@@ -34,10 +41,19 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 Copy-Item .env.example .env
-uvicorn caba15.api.main:app --reload
+
+# Datos base y export estático
+python scripts/download_graph.py
+python scripts/download_pois.py
+python scripts/download_bus_stops.py
+python scripts/build_static.py --force
+
+# Vista previa de la app estática
+python -m http.server 8000 --directory static
 ```
 
-Abrí <http://127.0.0.1:8000>.
+Abrí <http://127.0.0.1:8000> para ver la app estática. Para levantar también la
+API de desarrollo: `uvicorn caba15.api.main:app --reload`.
 
 ## Preparar los datos
 
@@ -55,13 +71,42 @@ algunas categorías sin volver a bajar todo OSM:
 python scripts/download_pois.py --force --categorias transporte
 ```
 
+El export estático se genera con:
+
+```powershell
+python scripts/build_static.py --force
+```
+
+Parámetros útiles: `--cell-size` (200 m por defecto), `--minutes` (15),
+`--simplify` (25 m), `--max-snap` y `--chunk-cells`. Las paradas de colectivo
+se excluyen por defecto para mantener liviana la primera versión; para
+incluirlas:
+
+```powershell
+python scripts/build_static.py --force --con-paradas
+```
+
+## Publicación
+
+**GitHub Pages**: el workflow `.github/workflows/deploy-pages.yml` publica
+`static/` en cada push a `main`. Hay que habilitar Pages con origen "GitHub
+Actions" (el workflow intenta habilitarlo automáticamente). La app queda en
+`https://<usuario>.github.io/caba-15-minutos/`.
+
+**Vercel**: importá el repositorio; `vercel.json` indica `outputDirectory:
+"static"`. Alternativa: en el panel de Vercel, configurá el *Root Directory*
+como `static` y dejá el build command vacío.
+
+Los datos de `static/data/` se versionan para que el deploy no dependa del
+cache local ni de volver a descargar OSM.
+
 ## Categorías
 
 | key | Etiqueta | Icono | Qué incluye |
 |---|---|---|---|
 | `salud` | Salud | 🏥 | Hospitales y clínicas. |
 | `educacion` | Educación | 🎓 | Escuelas, universidades, institutos y jardines. |
-| `transporte` | Transporte | 🚌 | Subte y tren (OSM) + paradas de colectivo (CSV de CABA). |
+| `transporte` | Transporte | 🚌 | Subte y tren (OSM). Paradas de colectivo opcionales. |
 | `espacios_verdes` | Espacios verdes | 🌳 | Parques, plazas, jardines y juegos. |
 | `gastronomia` | Gastronomía | 🍽️ | Restaurantes, cafés, bares y locales de comida. |
 | `comercios` | Comercios | 🛒 | Supermercados y comercios minoristas. |
@@ -72,6 +117,11 @@ deduplicando por `osmid`. Las paradas de colectivo **no** vienen de OSM: se
 descargan del CSV oficial "Colectivos: paradas" de Buenos Aires Data y se suman
 a `transporte` al cargar el cache. Cada parada expone en `props.lineas` la lista
 de `{linea, sentido}` (sentido `Ida`/`Vuelta`).
+
+El export estático **omite las paradas de colectivo por defecto** para que la
+primera versión sea liviana (7.000 paradas menos y un gráfico más legible). El
+flag `--con-paradas` las incluye sin tocar el código; el endpoint de la API las
+sigue devolviendo.
 
 ## API
 
@@ -113,19 +163,26 @@ Respuesta (`IsochroneResponse`), con el filtro `categorias=transporte,comercios`
 
 ## Estado actual
 
-El motor geoespacial está implementado: calcula isocronas de 5, 10 y 15 minutos
-sobre la red peatonal real y filtra los POIs dentro de cada polígono. El endpoint
-`/api/v1/isochrones` responde `200` si existe el cache local de red y POIs, o
-`503` con instrucciones para generarlo. No se devuelven datos simulados.
+El motor geoespacial calcula isocronas de 5, 10 y 15 minutos sobre la red
+peatonal real y filtra los POIs dentro de cada polígono. El endpoint
+`/api/v1/isochrones` sigue disponible para desarrollo y responde `200` si
+existe el cache local, o `503` con instrucciones para generarlo.
 
-Cada POI incluye en `props.minutos` el primer minuto de isocrona que lo alcanza.
-Las paradas de colectivo agregan `props.lineas` con la línea y el sentido de cada
-una (el ramal y el destino quedan para una etapa posterior con el GTFS oficial).
+La app publicada usa un export precomputado:
 
-El mapa permite elegir qué categorías consultar: solo se piden y devuelven las
-tildadas, lo que evita payloads grandes cuando se buscan, por ejemplo, únicamente
-paradas de colectivo. Los POIs se dibujan con su icono (emoji) y color, agrupados
-con `Leaflet.markercluster` para soportar miles de puntos.
+- **Grilla de 200 m** sobre la red peatonal (5.222 celdas con cobertura).
+- Un **chunk de polígonos** por bloque de 10x10 celdas; el navegador baja solo
+  el chunk de la celda clickeada.
+- **Conteos por categoría** en cada celda para dibujar el gráfico sin descargar
+  los POIs.
+- **POIs por categoría** en GeoJSON, con carga diferida y filtrado en el
+  navegador con Turf.js.
+- **Barra lateral** con filtros, tabla de proporciones y gráfico de torta o
+  barras (Chart.js). El clic se ajusta a la celda más cercana y el mapa hace
+  zoom a la isocrona.
+
+Con el export por defecto (sin paradas) son 17.099 POIs y 5,86 MB en total,
+0,87 MB comprimidos. Los datos de `static/data/` se versionan; `cache/` no.
 
 ## Subagentes de opencode
 
