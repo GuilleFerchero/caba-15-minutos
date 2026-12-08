@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -33,6 +34,23 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: static
+
+      - name: Esperar artefacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 20); do
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+              --jq '[.artifacts[] | select(.name == "github-pages")] | length' 2>/dev/null || true)
+            if [ "${count:-0}" -ge 1 ]; then
+              echo "Artefacto github-pages disponible."
+              exit 0
+            fi
+            echo "Esperando artefacto github-pages (intento ${attempt}/20)..."
+            sleep 3
+          done
+          echo "No se encontró el artefacto github-pages." >&2
+          exit 1
 
       - name: Desplegar
         id: deployment
