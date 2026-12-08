@@ -320,6 +320,45 @@ body {
   margin: 0;
 }
 
+.contacto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+
+.contacto-label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.contacto-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.contacto a {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.contacto a:hover,
+.contacto a:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  outline: none;
+}
+
 .sidebar-toggle {
   display: none;
 }
@@ -425,7 +464,7 @@ body {
     height: 160px;
   }
 
-  .sidebar-footer {
+  .sidebar-notes {
     display: none;
   }
 }
