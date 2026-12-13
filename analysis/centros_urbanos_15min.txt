@@ -1,0 +1,378 @@
+Diagnóstico: análisis de centros urbanos en caba-15-minutos
+Fecha: 2026-12-09
+Subagente: geo-engine
+Alcance: evaluación de cobertura del marco "ciudad de 15 minutos"
+
+================================================================================
+1. VEREDICTO
+================================================================================
+
+La app cubre parcialmente el análisis de accesibilidad peatonal a servicios
+esenciales, pero no cubre el análisis de centros urbanos en el marco de la
+ciudad de 15 minutos. Mide oferta de POIs alrededor de un punto sobre la red
+peatonal, con una grilla precomputada de 200 m, pero no incorpora
+población/demanda, no detecta centralidades ni subcentros, no mide mezcla de
+usos, equidad ni intermodalidad. La materia prima para avanzar existe; el
+producto analítico de "centros" todavía no.
+
+================================================================================
+2. MATRIZ DE COBERTURA POR DIMENSIÓN
+================================================================================
+
+1. Proximidad/accesibilidad peatonal a servicios esenciales
+   ESTADO: Parcial
+   EVIDENCIA: Se usa red peatonal OSM (scripts/download_graph.py:43-48),
+   Dijkstra con corte por longitud (src/caba15/geo/isochrones.py:80-86) y
+   concave_hull (isochrones.py:36-42). Hay 7 categorías configuradas
+   (config/settings.yaml:21-78). Pero la app publicada solo muestra la
+   isocrona de 15 min (static/js/app.js:221-225, app.js:469) y cuenta POIs
+   por contención en el polígono, no por tiempo real de red
+   (src/caba15/geo/pois.py:104-113; src/caba15/static_export.py:173-187).
+
+2. Diversidad y mezcla de usos
+   ESTADO: No cubierto
+   EVIDENCIA: Solo se guardan conteos absolutos por categoría
+   (static_export.py:173-187). El frontend muestra tabla de proporciones y
+   torta/barras (app.js:296-326, app.js:340-404), sin entropía, HHI,
+   cantidad de categorías presentes ni índice de mezcla.
+
+3. Densidad de oferta y cobertura espacial
+   ESTADO: Parcial
+   EVIDENCIA: Existen conteos por celda de 200 m y por isocrona de 15 min
+   (static_export.py:437-445). No hay población, demanda, ratios por
+   habitante, celdas deficitarias ni normalización por área. Además, el
+   conteo corresponde al área variable del polígono de 15 min, no a una
+   densidad por superficie comparable.
+
+4. Identificación/detección de centros urbanos o hubs
+   ESTADO: No cubierto
+   EVIDENCIA: La exportación genera grilla, chunks, categorías y POIs
+   (static_export.py:450-470), pero no clustering, hotspots, centralidades,
+   subcentros ni corredores. El frontend solo dibuja la isocrona de la celda
+   clickeada (app.js:473-502); no hay capa city-wide de conteos ni ranking
+   de centralidades.
+
+5. Caminabilidad y calidad del espacio público
+   ESTADO: No cubierto
+   EVIDENCIA: El grafo es peatonal no dirigido (src/caba15/geo/graph.py:64-69)
+   y el costo es solo longitud (isochrones.py:80-86). No se usan pendientes,
+   cruces, barreras, veredas, arbolado, iluminación ni seguridad. La
+   velocidad es constante: 4,8 km/h (settings.yaml:4).
+
+6. Equidad/justicia espacial
+   ESTADO: No cubierto
+   EVIDENCIA: No hay población, población vulnerable, barrios ni comunas en
+   el repo. La grilla solo guarda [lat, lon, chunk] (static_export.py:437) y
+   los chunks guardan conteos, no indicadores socioespaciales. La app evalúa
+   cualquier punto por igual, sin ponderar demanda.
+
+7. Transporte público e intermodalidad
+   ESTADO: No cubierto
+   EVIDENCIA: Se listan estaciones/paradas como POIs (settings.yaml:34-42;
+   src/caba15/geo/bus_stops.py:84-89), y el popup muestra líneas
+   (app.js:199-208), pero no se mide acceso efectivo, frecuencia, tiempos de
+   viaje, transbordos ni intermodalidad. Además, las paradas de colectivo se
+   excluyen por defecto del export estático (README.md:125-128;
+   scripts/build_static.py:61-65).
+
+8. Escalas y modos
+   ESTADO: Parcial
+   EVIDENCIA: La API calcula 5, 10 y 15 min a pie
+   (src/caba15/api/routes/isochrones.py:62; isochrones.py:88-99), pero el
+   export estático usa un único valor, 15 min (static_export.py:347,
+   static_export.py:454; manifiesto static/data/grid.json). No hay bici,
+   transporte público ni tiempos reales; solo caminata con velocidad
+   constante.
+
+9. Agregación y visualización
+   ESTADO: Parcial
+   EVIDENCIA: Hay grilla de 200 m, chunks de 10x10 y carga diferida
+   (static_export.py:127-148, static_export.py:435; app.js:110-119). Pero no
+   hay agregación por barrio/comuna, comparación entre zonas ni capa de
+   densidad/heatmap; la visualización es de a una isocrona por clic
+   (app.js:221-232, app.js:473-502).
+
+================================================================================
+3. FORTALEZAS REALES
+================================================================================
+
+- Isocronas sobre red peatonal real, no línea recta: se descarga
+  network_type="walk" (scripts/download_graph.py:43-48) y se calcula Dijkstra
+  con corte en metros (isochrones.py:80-86). La implementación usa
+  single_source_dijkstra_path_length, no networkx.ego_graph (isochrones.py:81;
+  static_export.py:198), pero para distancias el resultado es funcionalmente
+  equivalente.
+
+- Geometría de isocrona razonable: shapely.concave_hull con ratio=0.3 y
+  fallback a convex hull (isochrones.py:36-42; settings.yaml:6).
+
+- CRS explícito y correcto: cálculo en EPSG:32721 y salida en EPSG:4326
+  (settings.yaml:2-3; src/caba15/geo/projection.py:13-36).
+
+- Precomputación útil para una app estática: 5.222 celdas con cobertura, 68
+  chunks, 17.099 POIs, grilla de 200 m y 15 min (static/data/grid.json;
+  README.md:177-191). El navegador baja solo el chunk de la celda clickeada
+  (app.js:110-119).
+
+- Conteos por celda ya disponibles: cada chunk guarda counts por categoría
+  (static_export.py:438-445). Los datos versionados ya muestran concentración
+  fuerte: el total de conteos por celda llega a 1.109 POIs en los chunks
+  analizados. Es una base directa para construir indicadores de centralidad.
+
+- Categorías pertinentes para la ciudad de 15 minutos: salud, educación,
+  transporte, espacios verdes, gastronomía, comercios y oficinas públicas
+  (settings.yaml:21-78; README.md:109-117).
+
+- Caché lazy y separación API/estático: el grafo y los POIs se cargan desde
+  disco (graph.py:40-60; pois.py:30-64); no se descargan dentro de un request.
+
+- Benchmark de fuentes: existe una comparación OSM/Overture/BA Data
+  (analysis/poi_benchmark/report.md), lo que es una base valiosa para
+  declarar límites de calidad.
+
+- Pruebas del núcleo: tests/test_geo.py valida radio caminable y un grafo
+  sintético; tests/test_static_export.py valida el contrato del export.
+  Resultado actual: pytest tests/test_geo.py -> 2 passed, 1 warning.
+
+================================================================================
+4. BRECHAS PRINCIPALES, ORDENADAS POR IMPACTO
+================================================================================
+
+4.1. No hay población ni demanda: la app mide oferta, no acceso de residentes
+
+Es la brecha más importante. Sin población por celda, barrio o radio censal
+no se puede calcular:
+- POIs por 1.000 habitantes.
+- Cobertura de población a 5/10/15 min.
+- Celdas con déficit relativo.
+- Equidad entre zonas ricas y vulnerables.
+- Un "centro" en términos de demanda agregada.
+
+La app responde "qué hay cerca de este punto", no "cuántos residentes acceden
+efectivamente a servicios". Eso impide sostener la afirmación central de
+ciudad de 15 minutos, que es una propiedad de la población, no solo del
+territorio.
+
+4.2. No hay detección de centros, subcentros ni corredores
+
+El proyecto tiene una grilla con conteos, pero no la convierte en un mapa de
+centralidades. No hay:
+- clustering espacial de POIs;
+- hotspots o autocorrelación espacial;
+- ranking de celdas por oferta total o diversidad;
+- identificación de subcentros o corredores;
+- agregación por barrio/comuna.
+
+El frontend solo muestra la isocrona de la celda clickeada (app.js:473-502).
+No existe una capa city-wide de conteos ni una vista comparativa. Por eso no
+se puede hablar de "centros urbanos" con la app actual: solo de accesibilidad
+local punto a punto.
+
+4.3. La mezcla de usos no se mide
+
+Los conteos por categoría no son un índice de diversidad. Una celda con 1.000
+locales gastronómicos y otra con 10 POIs de cada una de 7 categorías pueden
+producir gráficos de torta distintos, pero la app no calcula entropía, HHI ni
+cantidad de categorías presentes. La composición porcentual (app.js:296-326,
+app.js:340-404) es descriptiva y está dominada por el volumen de oferta, no
+por la mezcla funcional.
+
+4.4. La versión publicada solo muestra 15 minutos y solo caminata
+
+La API soporta 5/10/15 (api/routes/isochrones.py:62; isochrones.py:88-99),
+pero el export estático guarda un único polígono de 15 min
+(static_export.py:347, static_export.py:454) y el frontend tiene el texto y
+el tooltip hardcodeados a 15 (app.js:221-225, app.js:469). Tampoco hay
+selector de modo ni cálculo en bici o transporte público. Esto limita el
+análisis de umbrales y de equidad modal.
+
+4.5. El conteo de POIs no es tiempo real de red
+
+Los POIs se asignan por contención en el polígono (pois.py:104-113;
+static_export.py:173-187), no por distancia caminable exacta desde el origen
+hasta cada POI. El hull cóncavo puede incluir zonas inaccesibles o dejar
+afuera POIs alcanzables, y no modela barreras internas. Además, el polígono
+de 15 min tiene área variable: los conteos absolutos confunden densidad de
+oferta con tamaño del área alcanzable.
+
+4.6. Transporte público: inventario, no accesibilidad efectiva
+
+La categoría "transporte" lista estaciones y paradas, pero no mide:
+- tiempo de acceso a la parada;
+- frecuencia o espera;
+- tiempo de viaje a destinos;
+- transbordos;
+- intermodalidad bici+transporte.
+
+Las paradas de colectivo, además, se excluyen por defecto del estático
+(README.md:125-128), por lo que el mapa publicado subrepresenta fuertemente
+el transporte público.
+
+4.7. Caminabilidad y calidad del espacio público ausentes
+
+El grafo peatonal no incorpora pendientes, cruces, veredas, arbolado,
+iluminación, seguridad ni barreras. La velocidad es constante (settings.yaml:4)
+y el costo es solo longitud (isochrones.py:80-86). Para centros urbanos
+peatonales, esto es una simplificación importante: dos zonas con la misma
+distancia pueden tener caminabilidad muy distinta.
+
+4.8. Sin agregación por barrio/comuna ni equidad espacial
+
+No hay capa de barrios, comunas ni población vulnerable. La grilla no se
+agrega a unidades administrativas y el frontend no compara zonas. Sin eso no
+se puede evaluar justicia espacial ni identificar centros con déficit de
+servicios.
+
+4.9. Calidad y cobertura de fuentes
+
+OSM es un proxy, no verdad terreno. El benchmark muestra solapamientos bajos
+o parciales:
+- comercios: OSM 4.427 vs Overture 13.982, 501 coincidencias, tasa OSM 0.113
+  (analysis/poi_benchmark/report.md:76);
+- gastronomía: OSM 6.070 vs Overture 9.145, 2.146 coincidencias, tasa OSM
+  0.354 (report.md:75);
+- salud: OSM 399 vs Overture 2.978, 171 coincidencias, tasa OSM 0.429
+  (report.md:78);
+- educación: OSM 3.072 vs BA Data 2.746, 1.756 coincidencias, tasa OSM 0.572
+  (report.md:80).
+
+El propio reporte aclara que OSM y Overture no son verdad terreno y que la
+comparabilidad es parcial (report.md:148-153). Además, hay categorías
+relevantes ausentes: BA Data reporta 1.240 farmacias (report.md:65) que no
+están en la categoría "salud" de la app, limitada a hospital y clinic
+(settings.yaml:22-27).
+
+================================================================================
+5. PROPUESTAS CONCRETAS Y FACTIBLES
+================================================================================
+
+5.1. Corto plazo
+
+1) Incorporar población y demanda por celda.
+   - Agregar una capa de población por radio censal, barrio o comuna desde
+     datos oficiales (CABA/INDEC), validada y guardada fuera de data/raw/.
+   - Calcular por celda: población, POIs por 1.000 habitantes, cobertura y un
+     índice de déficit.
+   - Encaje: nuevo módulo src/caba15/analysis/indicators.py; extender
+     _count_categories en static_export.py o agregar _compute_cell_metrics;
+     sumar campos al chunk y al manifiesto.
+   - Sin este dato, cualquier "centro" será un centro de oferta, no de acceso
+     poblacional.
+
+2) Agregar índices de diversidad y mezcla.
+   - Calcular por celda: cantidad de categorías presentes, entropía de
+     Shannon normalizada y HHI.
+   - Mostrarlos en la barra lateral junto al gráfico.
+   - Encaje: static_export.py:173-187 y app.js:296-326.
+
+3) Construir una capa city-wide de conteos y candidatos a centro.
+   - Exportar un grid_metrics.json o ampliar grid.json con totales por celda.
+   - Detectar candidatos a centro con el decil superior de oferta total o de
+     POIs por habitante, y agrupar celdas contiguas con adyacencia reina.
+   - Exportar centers.json y agregar una capa Leaflet.
+   - Encaje: static_export.py:450-470; nuevo layer en app.js.
+
+4) Incluir paradas de colectivo o separarlas como subtipo.
+   - Activar include_bus_stops=True por defecto, o bien separar "transporte"
+     en subte/tren/colectivo.
+   - Calcular por celda distancia a la parada más cercana y cantidad de
+     líneas.
+   - Encaje: bus_stops.py:84-97 ya extrae líneas; pois.py:30-64 ya permite
+     sumarlas.
+
+5.2. Mediano plazo
+
+5) Soportar 5/10/15 min en el estático y en la UI.
+   - Cambiar export_static_data para aceptar una lista de minutos y guardar
+     geometries/counts por anillo, o generar capas separadas.
+   - Agregar selector de 5/10/15 en el frontend.
+   - Encaje: static_export.py:342-470; app.js:221-232 y app.js:473-502.
+   - Cuidado: aumentar el tamaño del payload; conviene simplificar geometrías
+     y cachear por chunk.
+
+6) Agregación por barrio/comuna y equidad espacial.
+   - Incorporar límites oficiales de barrios/comunas.
+   - Calcular medianas, promedios, Gini o brecha entre barrios para cobertura
+     y diversidad.
+   - Exportar barrios.json y mostrar tabla comparativa.
+   - Encaje: nuevo módulo de agregación; static_export.py; frontend.
+
+7) Asignar POIs por tiempo real de red, no por polígono.
+   - Para cada celda, calcular distancias Dijkstra desde su nodo y asignar
+     cada POI al nodo de red más cercano; guardar minutes por POI.
+   - Reemplazar la contención poligonal en pois.py/static_export.py.
+   - Es más costoso, pero factible si se precomputa a nivel grilla y se usa
+     índice espacial.
+
+8) Accesibilidad por transporte público con GTFS.
+   - Incorporar frecuencias, tiempos de espera y viaje, transbordos e
+     intermodalidad.
+   - Agregar un parámetro de modo en la API y en el export.
+   - Encaje: nuevo módulo de transporte; routes/isochrones.py y
+     static_export.py.
+
+5.3. Largo plazo
+
+9) Modelar calidad de caminabilidad.
+   - Pendientes (DEM), cruces, ancho de vereda, arbolado, iluminación y
+     seguridad.
+   - Introducir penalidades o pesos por arista; sensibilidad de resultados.
+
+10) Accesibilidad ponderada por demanda y población vulnerable.
+    - Combinar población, adultos mayores, niños, hogares sin auto y
+      vulnerabilidad socioeconómica.
+    - Evaluar centros no solo por oferta, sino por acceso equitativo.
+
+================================================================================
+6. RIESGOS Y SUPUESTOS A DECLARAR
+================================================================================
+
+- OSM como proxy: los conteos dependen de cobertura y mapeo voluntario; el
+  benchmark muestra diferencias grandes frente a Overture y BA Data
+  (report.md:75-82). No debe presentarse como verdad terreno.
+
+- Sin población: los resultados son de oferta, no de acceso efectivo de
+  residentes. Un "centro" detectado solo con POIs puede ser un centro
+  comercial o gastronómico, no un centro urbano de servicios para la
+  población.
+
+- Velocidad constante y sin impedimentos: 4,8 km/h (settings.yaml:4) no
+  representa pendientes, esperas, cruces ni barreras.
+
+- Conteo por polígono: la contención en un hull cóncavo no equivale a tiempo
+  real de red; puede sobre o subestimar POIs.
+
+- Grilla y snap: la isocrona se ajusta a la celda de 200 m más cercana
+  (README.md:180; app.js:135-150), no al punto exacto clickeado.
+
+- Solo 15 min en la app publicada: aunque la API calcule 5/10/15, el estático
+  tiene un único polígono de 15 min (static_export.py:347,
+  static_export.py:454).
+
+- Transporte subrepresentado: paradas de colectivo excluidas por defecto
+  (README.md:125-128); la categoría transporte no equivale a accesibilidad.
+
+- Categorías incompletas: salud no incluye farmacias; comercios y
+  gastronomía dependen de tags OSM y están subrepresentados frente a otras
+  fuentes.
+
+- Licencias: OSM es ODbL y las paradas de colectivo son CC-BY-2.5-AR
+  (README.md:205-212); cualquier combinación con Overture/BA Data requiere
+  revisar licencias antes de publicar.
+
+- Benchmark no concluyente: el propio reporte indica que la comparación es
+  parcial y que Overture incluye duplicados y basura (report.md:148-153).
+
+================================================================================
+7. CONCLUSIÓN OPERATIVA
+================================================================================
+
+La app es una buena base para un análisis de accesibilidad peatonal a
+servicios y ya tiene la infraestructura técnica más costosa: red peatonal,
+isocronas, grilla de 200 m, POIs categorizados y export estático. Para
+convertirse en una herramienta de centros urbanos en la ciudad de 15 minutos
+le falta el núcleo analítico: población/demanda, indicadores de mezcla,
+detección de centralidades, agregación territorial, equidad y accesibilidad
+efectiva por transporte. Sin esos componentes, hoy responde "qué servicios
+hay a 15 minutos de este punto", pero no "dónde están los centros urbanos y
+quién accede a ellos".

@@ -1,0 +1,9 @@
+dataset,categoria,subtipo,count,recurso
+hospitales,salud,hospital,36,Hospitales (GEOJSON)
+centros-salud-privados,salud,centro_privado,65,Centros de Salud Privados (CSV)
+farmacias,salud,farmacia,1240,Farmacias (GEOJSON)
+establecimientos-educativos,educacion,establecimiento,2746,Establecimientos Educativos (GEOJSON)
+espacios-verdes,espacios_verdes,publico,2176,Espacios Verdes Públicos (GEOJSON)
+subte-estaciones,transporte,subte,90,Estaciones de Subte (GeoJSON)
+oferta-establecimientos-gastronomicos,gastronomia,registro,2823,Oferta gastronómica (GeoJSON)
+comisarias-policia-ciudad,oficinas_publicas,comisaria,75,Comisarías Policía de la Ciudad (GEOJSON)

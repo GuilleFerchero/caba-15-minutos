@@ -1,0 +1,9 @@
+categoria,fuente_a,fuente_b,n_a,n_b,matched,a_solo,b_solo,tasa_a,tasa_b,comparabilidad
+gastronomia,OSM,Overture,6070,9145,2146,3924,7039,0.354,0.23,parcial
+comercios,OSM,Overture,4427,13982,501,3926,13468,0.113,0.037,parcial
+educacion,OSM,Overture,3072,3142,963,2109,2247,0.313,0.285,parcial
+salud,OSM,Overture,399,2978,171,228,2791,0.429,0.063,parcial
+salud,OSM,BA Data hospitales + privados,399,101,80,319,25,0.201,0.752,parcial
+educacion,OSM,BA Data educación,3072,2746,1756,1316,1019,0.572,0.629,parcial
+gastronomia,OSM,BA Data gastronomía,6070,2823,528,5542,2312,0.087,0.181,parcial
+espacios_verdes,OSM,BA Data espacios verdes,1985,2176,994,991,1259,0.501,0.421,parcial
