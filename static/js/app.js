@@ -46,7 +46,9 @@ const map = L.map("map", { zoomControl: true }).setView(MAP_CENTER, MAP_ZOOM);
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
-  attribution: "&copy; colaboradores de OpenStreetMap",
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ' +
+    'POIs: <a href="https://data.buenosaires.gob.ar/">Buenos Aires Data</a>',
 }).addTo(map);
 
 state.isoLayer = L.layerGroup().addTo(map);
@@ -194,6 +196,10 @@ function popupHtml(category, feature, origin) {
   const distance = formatDistance(origin, feature.geometry.coordinates);
   if (distance) {
     lines.push(`<span class="popup-distance">${distance}</span>`);
+  }
+
+  if (properties?.props?.fuente === "gcba") {
+    lines.push('<span class="popup-source">Fuente: Buenos Aires Data</span>');
   }
 
   const lineas = properties?.props?.lineas;

@@ -320,6 +320,17 @@ body {
   margin: 0;
 }
 
+.sidebar-footer .sources a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sidebar-footer .sources a:hover,
+.sidebar-footer .sources a:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
 .contacto {
   display: flex;
   flex-wrap: wrap;
@@ -401,6 +412,11 @@ body {
 .popup-distance {
   color: var(--muted);
   font-size: 0.75rem;
+}
+
+.popup-source {
+  color: var(--muted);
+  font-size: 0.72rem;
 }
 
 @media (max-width: 900px) {

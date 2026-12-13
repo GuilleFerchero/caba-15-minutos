@@ -110,13 +110,13 @@ cache local ni de volver a descargar OSM.
 
 | key | Etiqueta | Icono | Qué incluye |
 |---|---|---|---|
-| `salud` | Salud | 🏥 | Hospitales y clínicas. |
-| `educacion` | Educación | 🎓 | Escuelas, universidades, institutos y jardines. |
-| `transporte` | Transporte | 🚌 | Subte y tren (OSM). Paradas de colectivo opcionales. |
-| `espacios_verdes` | Espacios verdes | 🌳 | Parques, plazas, jardines y juegos. |
-| `gastronomia` | Gastronomía | 🍽️ | Restaurantes, cafés, bares y locales de comida. |
-| `comercios` | Comercios | 🛒 | Supermercados y comercios minoristas. |
-| `oficinas_publicas` | Oficinas públicas | 🏛️ | Oficinas administrativas y servicios públicos. |
+| `salud` | Salud | 🏥 | Hospitales y clínicas (OSM + BA Data: hospitales, centros privados y farmacias). |
+| `educacion` | Educación | 🎓 | Escuelas, universidades, institutos y jardines (OSM + BA Data). |
+| `transporte` | Transporte | 🚌 | Subte y tren (OSM + BA Data subte). Paradas de colectivo opcionales. |
+| `espacios_verdes` | Espacios verdes | 🌳 | Parques, plazas, jardines y juegos (OSM + BA Data espacios públicos). |
+| `gastronomia` | Gastronomía | 🍽️ | Restaurantes, cafés, bares y locales de comida (solo OSM). |
+| `comercios` | Comercios | 🛒 | Supermercados y comercios minoristas (solo OSM). |
+| `oficinas_publicas` | Oficinas públicas | 🏛️ | Oficinas administrativas y servicios públicos (OSM + BA Data comisarías). |
 
 Cada categoría admite varios tags de OSM (`config/settings.yaml`) y se descarga
 deduplicando por `osmid`. Además de OSM, `download_gcba_pois.py` baja datasets
@@ -140,6 +140,16 @@ El export estático **omite las paradas de colectivo por defecto** para que la
 primera versión sea liviana (7.000 paradas menos y un gráfico más legible). El
 flag `--con-paradas` las incluye sin tocar el código; el endpoint de la API las
 sigue devolviendo.
+
+## Fuentes de datos
+
+| Fuente | Qué aporta | Licencia |
+|---|---|---|
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | POIs, red peatonal y tiles del mapa. | [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| [Buenos Aires Data](https://data.buenosaires.gob.ar/) | POIs oficiales (farmacias, hospitales, centros de salud privados, establecimientos educativos, espacios verdes, estaciones de subte y comisarías) y paradas de colectivo. | CC-BY-2.5-AR |
+
+Overture Maps se evaluó en el [benchmark de fuentes](analysis/poi_benchmark/report.md)
+pero **no** se usa en la app publicada.
 
 ## API
 
@@ -216,15 +226,14 @@ escritura y ejecución en modo `ask`:
 > Después de crear o editar estos archivos hay que reiniciar opencode para que
 > los cargue.
 
-## Datos y licencia
+## Licencias
 
-Datos de OpenStreetMap (© colaboradores de OpenStreetMap), disponibles bajo la
-licencia [ODbL](https://opendatacommons.org/licenses/odbl/). Las paradas de
-colectivo y los POIs oficiales (farmacias, hospitales, centros de salud,
-establecimientos educativos, espacios verdes, subte y comisarías) provienen de
-[Buenos Aires Data](https://data.buenosaires.gob.ar/), bajo CC-BY-2.5-AR. Las
-descargas se guardan en `cache/` y no se versionan. El directorio `data/raw/` no
-se modifica.
+- **OpenStreetMap**: POIs, red peatonal y tiles © colaboradores de OpenStreetMap,
+  bajo [ODbL](https://opendatacommons.org/licenses/odbl/).
+- **Buenos Aires Data**: paradas de colectivo y POIs oficiales bajo CC-BY-2.5-AR.
+
+Las descargas se guardan en `cache/` y no se versionan. El directorio `data/raw/`
+no se modifica.
 
 ## Autor
 
