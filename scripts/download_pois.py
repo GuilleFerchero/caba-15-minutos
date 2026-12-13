@@ -67,6 +67,12 @@ def main() -> None:
     configure_logging()
     target = resolve_path(config.rutas.pois)
 
+    # Con --force o --categorias se piden datos frescos a Overpass y no se
+    # reutiliza la cache HTTP de OSMnx.
+    if args.force or args.categorias:
+        ox.settings.use_cache = False
+        logger.info("Cache de OSMnx desactivada: se consultará Overpass.")
+
     if args.categorias:
         invalid = [c for c in args.categorias if c not in config.categorias_poi]
         if invalid:

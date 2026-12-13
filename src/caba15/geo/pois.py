@@ -14,6 +14,7 @@ from shapely.geometry.base import BaseGeometry
 
 from caba15.config import load_config, resolve_path
 from caba15.geo.bus_stops import load_bus_stops
+from caba15.geo.official_pois import load_official_pois, merge_with_osm
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,9 @@ def load_pois(include_bus_stops: bool = True) -> gpd.GeoDataFrame:
     pois = gpd.read_file(path)
     if "props" not in pois.columns:
         pois["props"] = None
+
+    # Los POIs oficiales completan a OSM sin duplicar los que ya existen.
+    pois = merge_with_osm(pois, load_official_pois())
 
     if not include_bus_stops:
         logger.info("Paradas de colectivo omitidas por configuración")

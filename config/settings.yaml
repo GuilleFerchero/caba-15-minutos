@@ -15,6 +15,7 @@ rutas:
   grafo: "cache/caba_walk.graphml"
   pois: "cache/pois_caba.gpkg"
   bus_stops: "cache/bus_stops.gpkg"
+  gcba_pois: "cache/gcba_pois.gpkg"
 
 # Cada categoría admite varios tags de OSM en formato {clave_osm: [valores]}.
 # La key de cada categoría se usa como identificador en la API y el frontend.
@@ -76,3 +77,42 @@ categorias_poi:
     tags:
       office: ["government", "diplomatic", "administrative"]
       amenity: ["townhall", "courthouse", "police", "post_office"]
+
+# POIs oficiales de Buenos Aires Data (CKAN). Se suman a OSM al cargar el cache,
+# deduplicando por cercanía y nombre. `nombre_campo` indica la columna que se usa
+# como nombre visible y `filtro` (opcional) el texto para elegir el recurso.
+# Gastronomía queda fuera por ahora: OSM ya la cubre mejor.
+fuentes_oficiales:
+  - id: "farmacias"
+    categoria: "salud"
+    subtipo: "farmacia"
+    nombre_campo: "objeto"
+  - id: "hospitales"
+    categoria: "salud"
+    subtipo: "hospital"
+    nombre_campo: "nombre"
+    filtro: "geojson"
+  - id: "centros-salud-privados"
+    categoria: "salud"
+    subtipo: "centro_privado"
+    nombre_campo: "nombre"
+  - id: "establecimientos-educativos"
+    categoria: "educacion"
+    subtipo: "establecimiento"
+    nombre_campo: "nombre"
+    filtro: "geojson"
+  - id: "espacios-verdes"
+    categoria: "espacios_verdes"
+    subtipo: "publico"
+    nombre_campo: "nombre"
+    filtro: "publicos geojson"
+  - id: "subte-estaciones"
+    categoria: "transporte"
+    subtipo: "subte"
+    nombre_campo: "estacion"
+    filtro: "geojson"
+  - id: "comisarias-policia-ciudad"
+    categoria: "oficinas_publicas"
+    subtipo: "comisaria"
+    nombre_campo: "nombre"
+    filtro: "geojson"

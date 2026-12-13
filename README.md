@@ -47,6 +47,7 @@ Copy-Item .env.example .env
 # Datos base y export estático
 python scripts/download_graph.py
 python scripts/download_pois.py
+python scripts/download_gcba_pois.py
 python scripts/download_bus_stops.py
 python scripts/build_static.py --force
 
@@ -62,6 +63,7 @@ API de desarrollo: `uvicorn caba15.api.main:app --reload`.
 ```powershell
 python scripts/download_graph.py
 python scripts/download_pois.py
+python scripts/download_gcba_pois.py
 python scripts/download_bus_stops.py
 ```
 
@@ -117,9 +119,21 @@ cache local ni de volver a descargar OSM.
 | `oficinas_publicas` | Oficinas públicas | 🏛️ | Oficinas administrativas y servicios públicos. |
 
 Cada categoría admite varios tags de OSM (`config/settings.yaml`) y se descarga
-deduplicando por `osmid`. Las paradas de colectivo **no** vienen de OSM: se
-descargan del CSV oficial "Colectivos: paradas" de Buenos Aires Data y se suman
-a `transporte` al cargar el cache. Cada parada expone en `props.lineas` la lista
+deduplicando por `osmid`. Además de OSM, `download_gcba_pois.py` baja datasets
+oficiales de Buenos Aires Data (farmacias, hospitales, centros de salud privados,
+establecimientos educativos, espacios verdes, estaciones de subte y comisarías).
+Al cargar el cache, los oficiales se suman solo si no duplican un POI de OSM de
+la misma categoría a menos de 50 m y con nombre similar; los que se agregan
+llevan `props.fuente = "gcba"` y `props.subtipo`. Gastronomía se deja fuera por
+ahora porque OSM ya la cubre mejor. Para re-descargar un subconjunto:
+
+```powershell
+python scripts/download_gcba_pois.py --force --datasets farmacias subte-estaciones
+```
+
+Las paradas de colectivo **no** vienen de OSM: se descargan del CSV oficial
+"Colectivos: paradas" de Buenos Aires Data y se suman a `transporte` al cargar el
+cache. Cada parada expone en `props.lineas` la lista
 de `{linea, sentido}` (sentido `Ida`/`Vuelta`).
 
 El export estático **omite las paradas de colectivo por defecto** para que la
@@ -187,8 +201,8 @@ La app publicada usa un export precomputado:
 - **Distancia en los popups**: metros y cuadras aproximadas en línea recta
   (1 cuadra ≈ 100 m) desde el punto elegido.
 
-Con el export por defecto (sin paradas) son 17.099 POIs y 5,86 MB en total,
-0,87 MB comprimidos. Los datos de `static/data/` se versionan; `cache/` no.
+Con el export por defecto (sin paradas) son 20.750 POIs y 6,95 MB en total,
+0,98 MB comprimidos. Los datos de `static/data/` se versionan; `cache/` no.
 
 ## Subagentes de opencode
 
@@ -206,7 +220,8 @@ escritura y ejecución en modo `ask`:
 
 Datos de OpenStreetMap (© colaboradores de OpenStreetMap), disponibles bajo la
 licencia [ODbL](https://opendatacommons.org/licenses/odbl/). Las paradas de
-colectivo provienen del dataset "Colectivos: paradas" de
+colectivo y los POIs oficiales (farmacias, hospitales, centros de salud,
+establecimientos educativos, espacios verdes, subte y comisarías) provienen de
 [Buenos Aires Data](https://data.buenosaires.gob.ar/), bajo CC-BY-2.5-AR. Las
 descargas se guardan en `cache/` y no se versionan. El directorio `data/raw/` no
 se modifica.

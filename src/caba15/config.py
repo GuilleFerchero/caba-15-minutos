@@ -38,6 +38,24 @@ class CityConfig(BaseModel):
     bbox_override: list[float] | None = None
 
 
+class OfficialPoiSource(BaseModel):
+    """Dataset de POIs oficiales descargado de Buenos Aires Data (CKAN).
+
+    Args:
+        id: Identificador del paquete en ``data.buenosaires.gob.ar``.
+        categoria: Categoría de la app a la que se asigna.
+        subtipo: Tipo específico que se guarda en ``props.subtipo``.
+        nombre_campo: Columna del dataset que se usa como nombre visible.
+        filtro: Texto opcional para elegir el recurso dentro del paquete.
+    """
+
+    id: str
+    categoria: str
+    subtipo: str
+    nombre_campo: str = "nombre"
+    filtro: str | None = None
+
+
 class PathsConfig(BaseModel):
     """Rutas de cache y datos derivados."""
 
@@ -45,6 +63,7 @@ class PathsConfig(BaseModel):
     grafo: str = "cache/caba_walk.graphml"
     pois: str = "cache/pois_caba.gpkg"
     bus_stops: str = "cache/bus_stops.gpkg"
+    gcba_pois: str = "cache/gcba_pois.gpkg"
 
 
 class AppConfig(BaseModel):
@@ -58,6 +77,7 @@ class AppConfig(BaseModel):
     ciudad: CityConfig
     rutas: PathsConfig = Field(default_factory=PathsConfig)
     categorias_poi: dict[str, PoiCategory] = Field(default_factory=dict)
+    fuentes_oficiales: list[OfficialPoiSource] = Field(default_factory=list)
 
 
 class Settings(BaseSettings):
@@ -92,6 +112,8 @@ def load_config(path: Path | None = None) -> AppConfig:
         config.rutas.cache = str(cache)
         config.rutas.grafo = str(cache / "caba_walk.graphml")
         config.rutas.pois = str(cache / "pois_caba.gpkg")
+        config.rutas.bus_stops = str(cache / "bus_stops.gpkg")
+        config.rutas.gcba_pois = str(cache / "gcba_pois.gpkg")
     return config
 
 
