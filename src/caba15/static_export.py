@@ -17,6 +17,8 @@ de proporciones se dibuje sin descargar los POIs.
 
 from __future__ import annotations
 
+import colorsys
+import hashlib
 import json
 import logging
 import math
@@ -47,6 +49,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_OUTPUT_DIR = "static/data"
 COORD_DIGITS = 6
 COORD_DIGITS_ROUTES = 5
+ROUTE_COLOR_FALLBACK = "#6a1b9a"
+COMPANY_SATURATION = 0.62
+COMPANY_LIGHTNESS = 0.42
 
 
 class _NodeIndex:
@@ -336,6 +341,21 @@ def _line_sort_key(linea: str) -> tuple[int, int | str]:
     return (0, int(linea)) if linea.isdigit() else (1, linea)
 
 
+def company_color(empresa: str | None) -> str:
+    """Devuelve un color estable por empresa operadora.
+
+    No es la librea oficial (no existe un dato abierto de colores): se usa un
+    tono derivado del nombre para que cada empresa tenga siempre el mismo color.
+    """
+    name = str(empresa or "").strip().upper()
+    if not name:
+        return ROUTE_COLOR_FALLBACK
+    digest = hashlib.sha256(name.encode("utf-8")).digest()
+    hue = int.from_bytes(digest[:4], "big") % 360 / 360
+    red, green, blue = colorsys.hls_to_rgb(hue, COMPANY_LIGHTNESS, COMPANY_SATURATION)
+    return f"#{round(red * 255):02x}{round(green * 255):02x}{round(blue * 255):02x}"
+
+
 def _stop_sentidos(items: list[Any]) -> list[list[str]]:
     """Agrupa los sentidos de cada línea en códigos compactos ``I``, ``V`` o ``IV``."""
     grouped: dict[str, set[str]] = {}
@@ -399,6 +419,8 @@ def _routes_payload(
     missing = sorted(required - set(metric.columns))
     if missing:
         raise ValueError(f"Recorridos sin columnas requeridas: {missing}")
+    if "empresa" not in metric.columns:
+        metric["empresa"] = ""
     metric = metric[metric.geometry.notna() & ~metric.geometry.is_empty]
     if simplify_m > 0:
         metric["geometry"] = metric.geometry.simplify(simplify_m, preserve_topology=False)
@@ -417,10 +439,17 @@ def _routes_payload(
             continue
         recorrido = "" if pd.isna(row.recorrido) else str(row.recorrido)
         sentido = "" if pd.isna(row.sentido) else str(row.sentido)
+        empresa = "" if pd.isna(row.empresa) else str(row.empresa).strip()
         features.append(
             {
                 "type": "Feature",
-                "properties": {"linea": linea, "recorrido": recorrido, "sentido": sentido},
+                "properties": {
+                    "linea": linea,
+                    "recorrido": recorrido,
+                    "sentido": sentido,
+                    "empresa": empresa,
+                    "color": company_color(empresa),
+                },
                 "geometry": _round_floats(mapping(row.geometry), COORD_DIGITS_ROUTES),
             }
         )

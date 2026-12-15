@@ -13,7 +13,9 @@ from shapely.geometry import LineString, Point
 
 from caba15.config import load_config
 from caba15.static_export import (
+    ROUTE_COLOR_FALLBACK,
     _NodeIndex,
+    company_color,
     export_colectivos_data,
     export_static_data,
 )
@@ -79,18 +81,21 @@ def _bus_routes() -> gpd.GeoDataFrame:
                 "linea": "12",
                 "recorrido": "A",
                 "sentido": "Ida",
+                "empresa": "TRANSPORTES CALLAO",
                 "geometry": LineString([(-58.40, -34.60), (-58.39, -34.60), (-58.38, -34.60)]),
             },
             {
                 "linea": "12",
                 "recorrido": "A",
                 "sentido": "Vuelta",
+                "empresa": "TRANSPORTES CALLAO",
                 "geometry": LineString([(-58.38, -34.601), (-58.40, -34.601)]),
             },
             {
                 "linea": "EBUS",
                 "recorrido": "LEZAMA",
                 "sentido": "Ida",
+                "empresa": "GCBA",
                 "geometry": LineString([(-58.42, -34.59), (-58.41, -34.59)]),
             },
         ],
@@ -182,6 +187,14 @@ def test_export_excluye_paradas_por_defecto(
     assert calls == [False]
 
 
+def test_company_color_estable() -> None:
+    """El color por empresa es estable y hay un fallback para datos faltantes."""
+    assert company_color("Transports Callao") == company_color("TRANSPORTS CALLAO")
+    assert company_color("TRANSPORTS CALLAO") != company_color("EMPRESA UNO")
+    assert company_color(None) == ROUTE_COLOR_FALLBACK
+    assert company_color("") == ROUTE_COLOR_FALLBACK
+
+
 def test_export_colectivos_data(tmp_path: Path) -> None:
     """La capa de colectivos exporta paradas compactas, trazados e índice."""
     summary = export_colectivos_data(
@@ -200,7 +213,17 @@ def test_export_colectivos_data(tmp_path: Path) -> None:
     assert lineas["type"] == "FeatureCollection"
     assert len(lineas["features"]) == 3
     first = lineas["features"][0]
-    assert first["properties"] == {"linea": "12", "recorrido": "A", "sentido": "Ida"}
+    assert first["properties"] == {
+        "linea": "12",
+        "recorrido": "A",
+        "sentido": "Ida",
+        "empresa": "TRANSPORTES CALLAO",
+        "color": company_color("TRANSPORTES CALLAO"),
+    }
+    assert first["properties"]["color"].startswith("#")
+    assert len(first["properties"]["color"]) == 7
+    assert lineas["features"][1]["properties"]["color"] == first["properties"]["color"]
+    assert lineas["features"][2]["properties"]["color"] != first["properties"]["color"]
     assert first["geometry"]["type"] == "LineString"
     assert all(len(point) == 2 for point in first["geometry"]["coordinates"])
     assert all(

@@ -30,7 +30,10 @@ SENTIDO_MAP = {
     "I": "Ida",
     "V": "Vuelta",
 }
-EMPTY_COLUMNS = ["linea", "recorrido", "sentido", "fuente", "geometry"]
+EMPTY_COLUMNS = ["linea", "recorrido", "sentido", "empresa", "fuente", "geometry"]
+# El GeoJSON de CABA no informa la empresa; sus líneas (hoy solo EBUS) son
+# operadas por el Gobierno de la Ciudad.
+CABA_EMPRESA = "GCBA"
 
 
 class BusRoutesNotFoundError(FileNotFoundError):
@@ -103,6 +106,7 @@ def _parse_kml(path: Path) -> gpd.GeoDataFrame:
                     "linea": linea,
                     "recorrido": str(props.get("Recorrido", "")).strip() or "A",
                     "sentido": _sentido(props.get("Sentido")),
+                    "empresa": str(props.get("Razon_soci", "")).strip() or None,
                     "fuente": "amba",
                     "geometry": LineString(points),
                 }
@@ -133,6 +137,7 @@ def _parse_caba_geojson(path: Path) -> gpd.GeoDataFrame:
                 "linea": linea,
                 "recorrido": str(getattr(row, "recorrido", "") or "").strip() or "A",
                 "sentido": _sentido(getattr(row, "sentido", None)),
+                "empresa": str(getattr(row, "empresa", "") or "").strip() or CABA_EMPRESA,
                 "fuente": "caba",
                 "geometry": geometry,
             }
@@ -151,6 +156,8 @@ def _validate(routes: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         raise ValueError(f"Recorridos sin columnas requeridas: {missing}")
 
     routes = routes.copy()
+    if "empresa" not in routes.columns:
+        routes["empresa"] = None
     routes["linea"] = routes["linea"].map(normalize_line)
     routes = routes[routes["linea"].notna()].copy()
     routes = routes[
@@ -185,7 +192,7 @@ def build_bus_routes(amba_kml: Path, caba_geojson: Path | None = None) -> gpd.Ge
 
     Returns:
         GeoDataFrame en EPSG:4326 con ``linea``, ``recorrido``, ``sentido``,
-        ``fuente`` y ``geometry`` (líneas).
+        ``empresa``, ``fuente`` y ``geometry`` (líneas).
     """
     amba = _validate(_parse_kml(amba_kml))
     frames = [amba]

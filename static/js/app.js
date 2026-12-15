@@ -20,7 +20,8 @@ const MAX_SNAP_M = 1500;
 const METERS_PER_BLOCK = 100;
 const BUS_COLOR = "#6a1b9a";
 const DEFAULT_BUS_INFO =
-  "Un marcador por parada: ida y vuelta del mismo lugar van juntas.";
+  "Un marcador por parada: ida y vuelta del mismo lugar van juntas. " +
+  "El color del recorrido identifica a la empresa operadora.";
 const ISO_STYLE = {
   color: "#1b5e20",
   weight: 2,
@@ -344,16 +345,18 @@ async function showLine(rawValue) {
   const bounds = L.latLngBounds();
   features.forEach((feature) => {
     const isVuelta = feature.properties.sentido === "Vuelta";
+    const empresa = feature.properties.empresa || "";
     const layer = L.geoJSON(feature, {
       style: {
-        color: BUS_COLOR,
+        color: feature.properties.color || BUS_COLOR,
         weight: isVuelta ? 3 : 4,
         opacity: isVuelta ? 0.55 : 0.85,
         dashArray: isVuelta ? "6 6" : null,
       },
     });
     layer.bindTooltip(
-      `Línea ${escapeHtml(linea)} · Recorrido ${escapeHtml(feature.properties.recorrido || "")} · ${isVuelta ? "Vuelta" : "Ida"}`,
+      `Línea ${escapeHtml(linea)}${empresa ? ` · ${escapeHtml(empresa)}` : ""} · ` +
+        `Recorrido ${escapeHtml(feature.properties.recorrido || "")} · ${isVuelta ? "Vuelta" : "Ida"}`,
       { sticky: true },
     );
     layer.addTo(state.routeLayer);
@@ -365,9 +368,14 @@ async function showLine(rawValue) {
   if (bounds.isValid()) {
     map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
   }
+  const empresas = [
+    ...new Set(features.map((feature) => feature.properties.empresa).filter(Boolean)),
+  ];
+  const empresaText = empresas.length ? ` (${empresas.join(", ")})` : "";
   const recorridosText = recorridos.length ? `recorrido ${recorridos.join(", ")} · ` : "";
   setBusInfo(
-    `Línea ${linea}: ${recorridosText}${features.length} trazados (ida sólida, vuelta punteada).`,
+    `Línea ${linea}${empresaText}: ${recorridosText}${features.length} trazados ` +
+      "(ida sólida, vuelta punteada; color por empresa).",
   );
 }
 

@@ -16,6 +16,7 @@ KML_TEMPLATE = """<?xml version="1.0" encoding="utf-8" ?>
       <SimpleData name="Linea">012</SimpleData>
       <SimpleData name="Recorrido">A</SimpleData>
       <SimpleData name="Sentido">IDA</SimpleData>
+      <SimpleData name="Razon_soci">TRANSPORTES CALLAO</SimpleData>
     </SchemaData></ExtendedData>
     <LineString><coordinates>-58.40,-34.60,0 -58.39,-34.60,0</coordinates></LineString>
   </Placemark>
@@ -24,6 +25,7 @@ KML_TEMPLATE = """<?xml version="1.0" encoding="utf-8" ?>
       <SimpleData name="Linea">012</SimpleData>
       <SimpleData name="Recorrido">A</SimpleData>
       <SimpleData name="Sentido">VUELTA</SimpleData>
+      <SimpleData name="Razon_soci">TRANSPORTES CALLAO</SimpleData>
     </SchemaData></ExtendedData>
     <LineString><coordinates>-58.39,-34.61,0 -58.40,-34.61,0</coordinates></LineString>
   </Placemark>
@@ -32,6 +34,7 @@ KML_TEMPLATE = """<?xml version="1.0" encoding="utf-8" ?>
       <SimpleData name="Linea">012</SimpleData>
       <SimpleData name="Recorrido">A</SimpleData>
       <SimpleData name="Sentido">IDA</SimpleData>
+      <SimpleData name="Razon_soci">TRANSPORTES CALLAO</SimpleData>
     </SchemaData></ExtendedData>
     <LineString><coordinates>-58.40,-34.60,0 -58.39,-34.60,0</coordinates></LineString>
   </Placemark>
@@ -40,6 +43,7 @@ KML_TEMPLATE = """<?xml version="1.0" encoding="utf-8" ?>
       <SimpleData name="Linea">001</SimpleData>
       <SimpleData name="Recorrido">B</SimpleData>
       <SimpleData name="Sentido">VUELTA</SimpleData>
+      <SimpleData name="Razon_soci">EMPRESA UNO</SimpleData>
     </SchemaData></ExtendedData>
     <LineString><coordinates>-58.50,-34.70,0 -58.49,-34.70,0</coordinates></LineString>
   </Placemark>
@@ -107,7 +111,10 @@ def test_build_bus_routes_combina_y_deduplica(tmp_path: Path) -> None:
     assert sorted(routes["sentido"]) == ["Ida", "Ida", "Vuelta", "Vuelta"]
     assert set(routes[routes["linea"] == "EBUS"]["fuente"]) == {"caba"}
     assert set(routes[routes["linea"] == "12"]["fuente"]) == {"amba"}
+    assert set(routes[routes["linea"] == "12"]["empresa"]) == {"TRANSPORTES CALLAO"}
+    assert set(routes[routes["linea"] == "1"]["empresa"]) == {"EMPRESA UNO"}
     ebus = routes[routes["linea"] == "EBUS"].iloc[0]
+    assert ebus["empresa"] == "GCBA"
     assert ebus.geometry.geom_type == "MultiLineString"
 
 

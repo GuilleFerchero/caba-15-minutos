@@ -167,15 +167,23 @@ defecto:
   a la vez por bbox y por el polígono de la isocrona.
 - **Ver línea**: selector con autocompletado que dibuja bajo demanda los
   trazados oficiales de la línea elegida (ida sólida, vuelta punteada) y hace
-  zoom a su recorrido. La leyenda inferior aclara los sentidos.
+  zoom a su recorrido. El color del trazado identifica a la **empresa
+  operadora**: no existe un dato abierto de colores de librea, así que se asigna
+  un tono estable a partir de la razón social que informa el KML. La leyenda
+  inferior aclara sentidos, empresa y color.
 
 Los recorridos salen de dos fuentes oficiales combinadas por `download_bus_routes.py`
 en `cache/bus_routes.gpkg`:
 
 - **AMBA** (Secretaría de Transporte, datos.gob.ar, KML jun-2022): 1.128
-  trayectos de 138 líneas en toda el área metropolitana.
+  trayectos de 138 líneas en toda el área metropolitana, con la razón social de
+  la empresa operadora (`Razon_soci`).
 - **CABA** (Buenos Aires Data, GeoJSON 2019): solo aporta las líneas ausentes en
-  el KML (hoy `EBUS`).
+  el KML (hoy `EBUS`, asignada a `GCBA` porque el GeoJSON no trae empresa).
+
+Cada línea pertenece a una sola empresa (90 empresas para las 138 líneas del
+KML). La exportación guarda `empresa` y un `color` estable por empresa en cada
+trazado; es una ayuda visual, **no** la librea oficial del colectivo.
 
 Los archivos `static/data/colectivos/{paradas,lineas,index}.json` pesan ~2,4 MB
 (0,28 MB comprimidos) y `lineas.json` se descarga recién al pedir una línea.
@@ -251,10 +259,11 @@ La app publicada usa un export precomputado:
 - **Distancia en los popups**: metros y cuadras aproximadas en línea recta
   (1 cuadra ≈ 100 m) desde el punto elegido.
 - **Colectivos**: capa separada con paradas lógicas dentro de la isocrona y
-  selector de línea con trazados simplificados bajo demanda.
+  selector de línea con trazados simplificados bajo demanda, coloreados por
+  empresa operadora (tono estable, no librea oficial).
 
 Con el export por defecto (sin paradas en la capa de servicios) son 20.750
-POIs y 9,65 MB en total, 1,31 MB comprimidos. Los datos de `static/data/` se
+POIs y 9,72 MB en total, 1,32 MB comprimidos. Los datos de `static/data/` se
 versionan; `cache/` no.
 
 ## Subagentes de opencode
