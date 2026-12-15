@@ -167,10 +167,10 @@ defecto:
   a la vez por bbox y por el polígono de la isocrona.
 - **Ver línea**: selector con autocompletado que dibuja bajo demanda los
   trazados oficiales de la línea elegida (ida sólida, vuelta punteada) y hace
-  zoom a su recorrido. El color del trazado identifica a la **empresa
-  operadora**: no existe un dato abierto de colores de librea, así que se asigna
-  un tono estable a partir de la razón social que informa el KML. La leyenda
-  inferior aclara sentidos, empresa y color.
+  zoom a su recorrido. El color aproxima la **librea de la línea** con un mapa
+  manual (`src/caba15/livery.py`); las libreas de dos tonos se dibujan con un
+  contorno del segundo color y el tooltip indica librea y empresa. La leyenda
+  inferior aclara sentidos y color.
 
 Los recorridos salen de dos fuentes oficiales combinadas por `download_bus_routes.py`
 en `cache/bus_routes.gpkg`:
@@ -182,11 +182,14 @@ en `cache/bus_routes.gpkg`:
   el KML (hoy `EBUS`, asignada a `GCBA` porque el GeoJSON no trae empresa).
 
 Cada línea pertenece a una sola empresa (90 empresas para las 138 líneas del
-KML). La exportación guarda `empresa` y un `color` estable por empresa en cada
-trazado; es una ayuda visual, **no** la librea oficial del colectivo.
+KML). La exportación guarda `empresa`, `color`, `banda` y `librea`: color y
+banda salen de un mapa manual de libreas aproximadas (`src/caba15/livery.py`),
+no de un dataset oficial. Las líneas blancas llevan un borde oscuro y las de dos
+tonos un contorno; la línea 141, sin librea cargada, usa el color estable por
+empresa como fallback.
 
-Los archivos `static/data/colectivos/{paradas,lineas,index}.json` pesan ~2,4 MB
-(0,28 MB comprimidos) y `lineas.json` se descarga recién al pedir una línea.
+Los archivos `static/data/colectivos/{paradas,lineas,index}.json` pesan ~2,5 MB
+(0,30 MB comprimidos) y `lineas.json` se descarga recién al pedir una línea.
 
 ## Fuentes de datos
 
@@ -259,11 +262,11 @@ La app publicada usa un export precomputado:
 - **Distancia en los popups**: metros y cuadras aproximadas en línea recta
   (1 cuadra ≈ 100 m) desde el punto elegido.
 - **Colectivos**: capa separada con paradas lógicas dentro de la isocrona y
-  selector de línea con trazados simplificados bajo demanda, coloreados por
-  empresa operadora (tono estable, no librea oficial).
+  selector de línea con trazados simplificados bajo demanda, coloreados con una
+  librea aproximada por línea (fallback por empresa para la 141).
 
 Con el export por defecto (sin paradas en la capa de servicios) son 20.750
-POIs y 9,72 MB en total, 1,32 MB comprimidos. Los datos de `static/data/` se
+POIs y 9,76 MB en total, 1,32 MB comprimidos. Los datos de `static/data/` se
 versionan; `cache/` no.
 
 ## Subagentes de opencode

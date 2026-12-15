@@ -21,7 +21,8 @@ const METERS_PER_BLOCK = 100;
 const BUS_COLOR = "#6a1b9a";
 const DEFAULT_BUS_INFO =
   "Un marcador por parada: ida y vuelta del mismo lugar van juntas. " +
-  "El color del recorrido identifica a la empresa operadora.";
+  "El color del recorrido aproxima la librea de la línea; si no hay dato, " +
+  "usa el color de la empresa operadora.";
 const ISO_STYLE = {
   color: "#1b5e20",
   weight: 2,
@@ -346,6 +347,20 @@ async function showLine(rawValue) {
   features.forEach((feature) => {
     const isVuelta = feature.properties.sentido === "Vuelta";
     const empresa = feature.properties.empresa || "";
+    const librea = feature.properties.librea || "";
+    const banda = feature.properties.banda;
+    if (banda) {
+      // Contorno detrás del trazo principal para aproximar libreas de dos tonos.
+      L.geoJSON(feature, {
+        style: {
+          color: banda,
+          weight: isVuelta ? 6 : 7,
+          opacity: isVuelta ? 0.5 : 0.9,
+          dashArray: isVuelta ? "6 6" : null,
+        },
+        interactive: false,
+      }).addTo(state.routeLayer);
+    }
     const layer = L.geoJSON(feature, {
       style: {
         color: feature.properties.color || BUS_COLOR,
@@ -356,7 +371,8 @@ async function showLine(rawValue) {
     });
     layer.bindTooltip(
       `Línea ${escapeHtml(linea)}${empresa ? ` · ${escapeHtml(empresa)}` : ""} · ` +
-        `Recorrido ${escapeHtml(feature.properties.recorrido || "")} · ${isVuelta ? "Vuelta" : "Ida"}`,
+        `Recorrido ${escapeHtml(feature.properties.recorrido || "")} · ` +
+        `${isVuelta ? "Vuelta" : "Ida"}${librea ? ` · Librea: ${escapeHtml(librea)}` : ""}`,
       { sticky: true },
     );
     layer.addTo(state.routeLayer);
@@ -375,7 +391,7 @@ async function showLine(rawValue) {
   const recorridosText = recorridos.length ? `recorrido ${recorridos.join(", ")} · ` : "";
   setBusInfo(
     `Línea ${linea}${empresaText}: ${recorridosText}${features.length} trazados ` +
-      "(ida sólida, vuelta punteada; color por empresa).",
+      "(ida sólida, vuelta punteada; color de librea aproximado).",
   );
 }
 

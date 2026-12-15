@@ -98,6 +98,13 @@ def _bus_routes() -> gpd.GeoDataFrame:
                 "empresa": "GCBA",
                 "geometry": LineString([(-58.42, -34.59), (-58.41, -34.59)]),
             },
+            {
+                "linea": "141",
+                "recorrido": "A",
+                "sentido": "Ida",
+                "empresa": "EMPRESA SIN LIBREA",
+                "geometry": LineString([(-58.43, -34.60), (-58.42, -34.60)]),
+            },
         ],
         geometry="geometry",
         crs="EPSG:4326",
@@ -204,26 +211,35 @@ def test_export_colectivos_data(tmp_path: Path) -> None:
         bus_routes=_bus_routes(),
     )
 
-    assert summary == {"paradas": 1, "trayectos": 3, "lineas": 2}
+    assert summary == {"paradas": 1, "trayectos": 4, "lineas": 3}
 
     paradas = json.loads((tmp_path / "colectivos" / "paradas.json").read_text(encoding="utf-8"))
     assert paradas["paradas"] == [[-34.6, -58.39, "SANTA FE 1902", [["12", "IV"], ["39", "I"]]]]
 
     lineas = json.loads((tmp_path / "colectivos" / "lineas.json").read_text(encoding="utf-8"))
     assert lineas["type"] == "FeatureCollection"
-    assert len(lineas["features"]) == 3
+    assert len(lineas["features"]) == 4
     first = lineas["features"][0]
     assert first["properties"] == {
         "linea": "12",
         "recorrido": "A",
         "sentido": "Ida",
         "empresa": "TRANSPORTES CALLAO",
-        "color": company_color("TRANSPORTES CALLAO"),
+        "color": "#d62728",
+        "banda": "#212121",
+        "librea": "rojo y negro",
     }
     assert first["properties"]["color"].startswith("#")
     assert len(first["properties"]["color"]) == 7
     assert lineas["features"][1]["properties"]["color"] == first["properties"]["color"]
-    assert lineas["features"][2]["properties"]["color"] != first["properties"]["color"]
+    ebus = lineas["features"][2]["properties"]
+    assert ebus["color"] == "#7b2fbf"
+    assert ebus["banda"] is None
+    assert ebus["librea"] == "violeta"
+    fallback = lineas["features"][3]["properties"]
+    assert fallback["color"] == company_color("EMPRESA SIN LIBREA")
+    assert fallback["banda"] is None
+    assert fallback["librea"] is None
     assert first["geometry"]["type"] == "LineString"
     assert all(len(point) == 2 for point in first["geometry"]["coordinates"])
     assert all(
@@ -233,7 +249,7 @@ def test_export_colectivos_data(tmp_path: Path) -> None:
     )
 
     index = json.loads((tmp_path / "colectivos" / "index.json").read_text(encoding="utf-8"))
-    assert index["lineas"] == {"12": ["A"], "EBUS": ["LEZAMA"]}
+    assert index["lineas"] == {"12": ["A"], "141": ["A"], "EBUS": ["LEZAMA"]}
 
 
 def test_export_static_data_incluye_colectivos(tmp_path: Path) -> None:
@@ -252,7 +268,7 @@ def test_export_static_data_incluye_colectivos(tmp_path: Path) -> None:
         bus_routes=_bus_routes(),
     )
 
-    assert summary["colectivos"] == {"paradas": 1, "trayectos": 3, "lineas": 2}
+    assert summary["colectivos"] == {"paradas": 1, "trayectos": 4, "lineas": 3}
     assert (tmp_path / "colectivos" / "paradas.json").exists()
     assert (tmp_path / "colectivos" / "lineas.json").exists()
     assert (tmp_path / "colectivos" / "index.json").exists()

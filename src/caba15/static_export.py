@@ -43,6 +43,7 @@ from caba15.geo.bus_stops import load_bus_stops
 from caba15.geo.graph import load_routing_graph
 from caba15.geo.isochrones import walking_radius_m
 from caba15.geo.pois import load_pois
+from caba15.livery import line_livery
 
 logger = logging.getLogger(__name__)
 
@@ -440,6 +441,12 @@ def _routes_payload(
         recorrido = "" if pd.isna(row.recorrido) else str(row.recorrido)
         sentido = "" if pd.isna(row.sentido) else str(row.sentido)
         empresa = "" if pd.isna(row.empresa) else str(row.empresa).strip()
+        livery = line_livery(linea)
+        if livery:
+            color, banda, librea = livery
+        else:
+            # Sin librea cargada (hoy solo la línea 141): color por empresa.
+            color, banda, librea = company_color(empresa), None, None
         features.append(
             {
                 "type": "Feature",
@@ -448,7 +455,9 @@ def _routes_payload(
                     "recorrido": recorrido,
                     "sentido": sentido,
                     "empresa": empresa,
-                    "color": company_color(empresa),
+                    "color": color,
+                    "banda": banda,
+                    "librea": librea,
                 },
                 "geometry": _round_floats(mapping(row.geometry), COORD_DIGITS_ROUTES),
             }
