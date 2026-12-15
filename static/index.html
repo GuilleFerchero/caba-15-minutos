@@ -48,6 +48,34 @@
 
       <section class="block">
         <div class="block-header">
+          <h2>Colectivos</h2>
+          <div class="actions">
+            <button type="button" id="clear-line" hidden>Quitar línea</button>
+          </div>
+        </div>
+        <label class="bus-toggle">
+          <input type="checkbox" id="toggle-bus-stops" />
+          <span class="layer-label">Paradas dentro de la isocrona</span>
+        </label>
+        <div class="line-picker">
+          <input
+            id="line-input"
+            type="text"
+            list="line-options"
+            placeholder="N° de línea (ej.: 12)"
+            aria-label="Número de línea de colectivo"
+            autocomplete="off"
+          />
+          <datalist id="line-options"></datalist>
+          <button type="button" id="show-line">Ver línea</button>
+        </div>
+        <p id="bus-info" class="muted" aria-live="polite">
+          Un marcador por parada: ida y vuelta del mismo lugar van juntas.
+        </p>
+      </section>
+
+      <section class="block">
+        <div class="block-header">
           <h2>Composición</h2>
           <div class="segmented" role="group" aria-label="Tipo de gráfico">
             <button type="button" data-chart="doughnut" class="active">Torta</button>
@@ -87,7 +115,14 @@
               rel="noopener noreferrer"
               >Buenos Aires Data</a
             >
-            (CC-BY-2.5-AR).
+            (CC-BY-2.5-AR). Recorridos de colectivos:
+            <a
+              href="https://datos.gob.ar/dataset/recorridos-de-servicios-de-colectivos-amba"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Secretaría de Transporte</a
+            >
+            (CC-BY-4.0).
           </p>
         </div>
         <div class="contacto">

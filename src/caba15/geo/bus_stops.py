@@ -62,6 +62,135 @@ def _lineas(row: pd.Series) -> list[dict[str, str]]:
     return result
 
 
+def _line_sort_key(linea: str) -> tuple[int, int | str]:
+    """Ordena líneas numéricas por valor y el resto alfabéticamente."""
+    return (0, int(linea)) if linea.isdigit() else (1, linea)
+
+
+def _parse_lineas(raw: Any) -> list[dict[str, str]]:
+    """Parsea el JSON de ``props`` y devuelve la lista de líneas."""
+    if not isinstance(raw, str) or not raw.strip():
+        return []
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    lineas = parsed.get("lineas") if isinstance(parsed, dict) else None
+    if not isinstance(lineas, list):
+        return []
+    return [item for item in lineas if isinstance(item, dict) and item.get("linea")]
+
+
+def merge_bus_stops(
+    stops: gpd.GeoDataFrame,
+    threshold_m: float = 60.0,
+) -> gpd.GeoDataFrame:
+    """Agrupa postes cercanos que comparten al menos una línea en una parada lógica.
+
+    Resuelve el caso de una avenida con una línea que va por una mano y vuelve
+    por la otra: los dos postes (a pocos metros) quedan en un único marcador con
+    los sentidos de cada línea. Postes de líneas distintas o de calles apareadas
+    (a más de ``threshold_m``) no se fusionan.
+
+    Args:
+        stops: GeoDataFrame con ``nombre``, ``props`` (JSON con ``lineas``) y
+            geometría de puntos en EPSG:4326.
+        threshold_m: Distancia máxima en metros entre postes para fusionarlos.
+
+    Returns:
+        GeoDataFrame con el mismo esquema; la geometría de cada grupo es el
+        centroide métrico de sus postes y ``nombre`` el del poste con más líneas.
+    """
+    if stops is None or stops.empty:
+        if isinstance(stops, gpd.GeoDataFrame):
+            return stops.copy()
+        return gpd.GeoDataFrame(
+            columns=["nombre", "props", "geometry"],
+            geometry="geometry",
+            crs="EPSG:4326",
+        )
+    if "nombre" not in stops.columns:
+        raise ValueError("Las paradas deben tener la columna 'nombre'.")
+
+    config = load_config()
+    metric = stops.to_crs(config.crs_metrico).reset_index(drop=True)
+    parsed = [_parse_lineas(value) for value in metric.get("props", [None] * len(metric))]
+    line_sets = [{str(item["linea"]) for item in items} for items in parsed]
+
+    xs = metric.geometry.x.to_numpy()
+    ys = metric.geometry.y.to_numpy()
+    count = len(metric)
+    parent = list(range(count))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(left: int, right: int) -> None:
+        root_left, root_right = find(left), find(right)
+        if root_left != root_right:
+            parent[root_right] = root_left
+
+    if threshold_m > 0:
+        buckets: dict[tuple[int, int], list[int]] = {}
+        for index, (x, y) in enumerate(zip(xs, ys, strict=True)):
+            buckets.setdefault((int(x // threshold_m), int(y // threshold_m)), []).append(index)
+        threshold_sq = threshold_m**2
+        for index, (x, y) in enumerate(zip(xs, ys, strict=True)):
+            bucket_x, bucket_y = int(x // threshold_m), int(y // threshold_m)
+            candidates: list[int] = []
+            for offset_x in (-1, 0, 1):
+                for offset_y in (-1, 0, 1):
+                    candidates.extend(buckets.get((bucket_x + offset_x, bucket_y + offset_y), ()))
+            for other in candidates:
+                if other <= index:
+                    continue
+                if not (line_sets[index] & line_sets[other]):
+                    continue
+                if (x - xs[other]) ** 2 + (y - ys[other]) ** 2 <= threshold_sq:
+                    union(index, other)
+
+    groups: dict[int, list[int]] = {}
+    for index in range(count):
+        groups.setdefault(find(index), []).append(index)
+
+    records: list[dict[str, Any]] = []
+    for members in groups.values():
+        merged: dict[tuple[str, str], dict[str, str]] = {}
+        for index in members:
+            for item in parsed[index]:
+                linea = str(item["linea"])
+                sentido = str(item.get("sentido", ""))
+                merged[(linea, sentido)] = {"linea": linea, "sentido": sentido}
+        lineas = [
+            merged[key] for key in sorted(merged, key=lambda key: (_line_sort_key(key[0]), key[1]))
+        ]
+        representative = max(members, key=lambda index: (len(parsed[index]), -index))
+        raw_name = metric.iloc[representative].get("nombre")
+        records.append(
+            {
+                "nombre": raw_name if isinstance(raw_name, str) else None,
+                "props": json.dumps({"lineas": lineas}, ensure_ascii=False),
+                "geometry": Point(
+                    float(xs[members].mean()),
+                    float(ys[members].mean()),
+                ),
+            }
+        )
+
+    result = gpd.GeoDataFrame(records, geometry="geometry", crs=config.crs_metrico)
+    merged_stops = result.to_crs(config.crs_geografico)
+    logger.info(
+        "Paradas de colectivo: %s postes -> %s paradas lógicas (umbral %.0f m)",
+        count,
+        len(merged_stops),
+        threshold_m,
+    )
+    return merged_stops
+
+
 def build_bus_stops(csv_path: Path, bbox: list[float] | None = None) -> gpd.GeoDataFrame:
     """Construye el GeoDataFrame de paradas desde el CSV de CABA.
 
@@ -99,7 +228,12 @@ def build_bus_stops(csv_path: Path, bbox: list[float] | None = None) -> gpd.GeoD
 
 @lru_cache(maxsize=1)
 def load_bus_stops() -> gpd.GeoDataFrame:
-    """Carga las paradas de colectivo cacheadas (vacío si no existe el cache)."""
+    """Carga las paradas cacheadas y las agrupa en paradas lógicas.
+
+    El cache guarda los postes del CSV oficial; al cargarlos se fusionan los
+    postes cercanos que comparten línea según
+    ``config.colectivos.distancia_parada_logica_m``.
+    """
     path = bus_stops_path()
     if not path.exists():
         logger.warning(
@@ -113,4 +247,5 @@ def load_bus_stops() -> gpd.GeoDataFrame:
             crs="EPSG:4326",
         )
     logger.info("Cargando paradas de colectivo desde %s", path)
-    return gpd.read_file(path)
+    stops = gpd.read_file(path)
+    return merge_bus_stops(stops, threshold_m=load_config().colectivos.distancia_parada_logica_m)

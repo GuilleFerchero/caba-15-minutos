@@ -15,7 +15,16 @@ rutas:
   grafo: "cache/caba_walk.graphml"
   pois: "cache/pois_caba.gpkg"
   bus_stops: "cache/bus_stops.gpkg"
+  bus_routes: "cache/bus_routes.gpkg"
   gcba_pois: "cache/gcba_pois.gpkg"
+
+# Capa de colectivos del export estático.
+colectivos:
+  # Postes a <= esta distancia que comparten al menos una línea se agrupan en
+  # una sola "parada lógica" (resuelve ida y vuelta en lados opuestos).
+  distancia_parada_logica_m: 60.0
+  # Tolerancia de simplificación de los trazados en metros.
+  simplificar_recorridos_m: 10.0
 
 # Cada categoría admite varios tags de OSM en formato {clave_osm: [valores]}.
 # La key de cada categoría se usa como identificador en la API y el frontend.

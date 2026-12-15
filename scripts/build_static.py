@@ -14,7 +14,11 @@ import json
 import logging
 
 from caba15.config import load_config
-from caba15.static_export import DEFAULT_OUTPUT_DIR, export_static_data
+from caba15.static_export import (
+    DEFAULT_OUTPUT_DIR,
+    export_colectivos_data,
+    export_static_data,
+)
 from caba15.utils.logging import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -61,7 +65,18 @@ def main() -> None:
     parser.add_argument(
         "--con-paradas",
         action="store_true",
-        help="Incluye las paradas de colectivo (por defecto se excluyen para aliviar la v1).",
+        help="Incluye las paradas de colectivo dentro de la categoría transporte.",
+    )
+    parser.add_argument(
+        "--simplify-lineas",
+        type=float,
+        default=None,
+        help="Simplificación de los recorridos de colectivo en metros (10 por defecto).",
+    )
+    parser.add_argument(
+        "--solo-colectivos",
+        action="store_true",
+        help="Genera solo la capa de colectivos (paradas lógicas, recorridos e índice).",
     )
     parser.add_argument(
         "--force",
@@ -79,6 +94,11 @@ def main() -> None:
         args.output,
     )
 
+    if args.solo_colectivos:
+        colectivos = export_colectivos_data(args.output, simplify_m=args.simplify_lineas)
+        print(json.dumps({"colectivos": colectivos}, ensure_ascii=False, indent=2))
+        return
+
     summary = export_static_data(
         args.output,
         cell_size_m=args.cell_size,
@@ -88,6 +108,7 @@ def main() -> None:
         max_snap_m=args.max_snap,
         force=args.force,
         include_bus_stops=args.con_paradas,
+        routes_simplify_m=args.simplify_lineas,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 

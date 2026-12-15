@@ -49,6 +49,7 @@ python scripts/download_graph.py
 python scripts/download_pois.py
 python scripts/download_gcba_pois.py
 python scripts/download_bus_stops.py
+python scripts/download_bus_routes.py
 python scripts/build_static.py --force
 
 # Vista previa de la app estática
@@ -65,6 +66,7 @@ python scripts/download_graph.py
 python scripts/download_pois.py
 python scripts/download_gcba_pois.py
 python scripts/download_bus_stops.py
+python scripts/download_bus_routes.py
 ```
 
 Los scripts guardan el resultado en `cache/` (no versionado). Si ya existe el
@@ -89,6 +91,16 @@ incluirlas:
 ```powershell
 python scripts/build_static.py --force --con-paradas
 ```
+
+La **capa de colectivos** (paradas lógicas + recorridos por línea) se exporta
+siempre que existan los caches. Para regenerar solo esa capa:
+
+```powershell
+python scripts/build_static.py --solo-colectivos
+```
+
+`--simplify-lineas` ajusta la tolerancia de simplificación de los trazados
+(10 m por defecto).
 
 ## Publicación
 
@@ -141,12 +153,40 @@ primera versión sea liviana (7.000 paradas menos y un gráfico más legible). E
 flag `--con-paradas` las incluye sin tocar el código; el endpoint de la API las
 sigue devolviendo.
 
+Al cargarlas (API, `--con-paradas` y capa de colectivos), los postes a ≤60 m que
+comparten alguna línea se fusionan en una **parada lógica** (`colectivos.
+distancia_parada_logica_m`): 7.027 postes quedan en 6.099 paradas. Así la ida y
+la vuelta de una línea a la misma altura se muestran juntas en un solo marcador
+con `props.lineas` (p. ej. `Línea 12 · ida y vuelta`), sin duplicar puntos.
+
+La app publicada tiene además una sección **Colectivos** propia, apagada por
+defecto:
+
+- **Paradas dentro de la isocrona**: marcador propio (chico, coloreado según
+  cuántas líneas paran) con cluster; reutiliza las paradas lógicas y se filtra
+  a la vez por bbox y por el polígono de la isocrona.
+- **Ver línea**: selector con autocompletado que dibuja bajo demanda los
+  trazados oficiales de la línea elegida (ida sólida, vuelta punteada) y hace
+  zoom a su recorrido. La leyenda inferior aclara los sentidos.
+
+Los recorridos salen de dos fuentes oficiales combinadas por `download_bus_routes.py`
+en `cache/bus_routes.gpkg`:
+
+- **AMBA** (Secretaría de Transporte, datos.gob.ar, KML jun-2022): 1.128
+  trayectos de 138 líneas en toda el área metropolitana.
+- **CABA** (Buenos Aires Data, GeoJSON 2019): solo aporta las líneas ausentes en
+  el KML (hoy `EBUS`).
+
+Los archivos `static/data/colectivos/{paradas,lineas,index}.json` pesan ~2,4 MB
+(0,28 MB comprimidos) y `lineas.json` se descarga recién al pedir una línea.
+
 ## Fuentes de datos
 
 | Fuente | Qué aporta | Licencia |
 |---|---|---|
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | POIs, red peatonal y tiles del mapa. | [ODbL](https://opendatacommons.org/licenses/odbl/) |
-| [Buenos Aires Data](https://data.buenosaires.gob.ar/) | POIs oficiales (farmacias, hospitales, centros de salud privados, establecimientos educativos, espacios verdes, estaciones de subte y comisarías) y paradas de colectivo. | CC-BY-2.5-AR |
+| [Buenos Aires Data](https://data.buenosaires.gob.ar/) | POIs oficiales (farmacias, hospitales, centros de salud privados, establecimientos educativos, espacios verdes, estaciones de subte y comisarías), paradas de colectivo y recorridos de las líneas que faltan en AMBA. | CC-BY-2.5-AR |
+| [Secretaría de Transporte (datos.gob.ar)](https://datos.gob.ar/dataset/recorridos-de-servicios-de-colectivos-amba) | Recorridos (trazados) de colectivos de AMBA. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 Overture Maps se evaluó en el [benchmark de fuentes](analysis/poi_benchmark/report.md)
 pero **no** se usa en la app publicada.
@@ -210,9 +250,12 @@ La app publicada usa un export precomputado:
   zoom a la isocrona.
 - **Distancia en los popups**: metros y cuadras aproximadas en línea recta
   (1 cuadra ≈ 100 m) desde el punto elegido.
+- **Colectivos**: capa separada con paradas lógicas dentro de la isocrona y
+  selector de línea con trazados simplificados bajo demanda.
 
-Con el export por defecto (sin paradas) son 20.750 POIs y 6,95 MB en total,
-0,98 MB comprimidos. Los datos de `static/data/` se versionan; `cache/` no.
+Con el export por defecto (sin paradas en la capa de servicios) son 20.750
+POIs y 9,65 MB en total, 1,31 MB comprimidos. Los datos de `static/data/` se
+versionan; `cache/` no.
 
 ## Subagentes de opencode
 
@@ -230,7 +273,10 @@ escritura y ejecución en modo `ask`:
 
 - **OpenStreetMap**: POIs, red peatonal y tiles © colaboradores de OpenStreetMap,
   bajo [ODbL](https://opendatacommons.org/licenses/odbl/).
-- **Buenos Aires Data**: paradas de colectivo y POIs oficiales bajo CC-BY-2.5-AR.
+- **Buenos Aires Data**: paradas de colectivo, recorridos faltantes y POIs
+  oficiales bajo CC-BY-2.5-AR.
+- **Secretaría de Transporte (datos.gob.ar)**: recorridos de colectivos de AMBA
+  bajo CC-BY-4.0.
 
 Las descargas se guardan en `cache/` y no se versionan. El directorio `data/raw/`
 no se modifica.

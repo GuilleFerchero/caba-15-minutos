@@ -12,11 +12,15 @@ const GRID_URL = `${DATA_BASE}/grid.json`;
 const CATEGORIES_URL = `${DATA_BASE}/categorias.json`;
 const CHUNKS_DIR = `${DATA_BASE}/chunks`;
 const POIS_DIR = `${DATA_BASE}/pois`;
+const COLECTIVOS_DIR = `${DATA_BASE}/colectivos`;
 
 const MAP_CENTER = [-34.6037, -58.3816];
 const MAP_ZOOM = 12;
 const MAX_SNAP_M = 1500;
 const METERS_PER_BLOCK = 100;
+const BUS_COLOR = "#6a1b9a";
+const DEFAULT_BUS_INFO =
+  "Un marcador por parada: ida y vuelta del mismo lugar van juntas.";
 const ISO_STYLE = {
   color: "#1b5e20",
   weight: 2,
@@ -39,6 +43,13 @@ const state = {
   chart: null,
   markerLayer: null,
   isoLayer: null,
+  busLayer: null,
+  routeLayer: null,
+  busStopsEnabled: false,
+  busStopsPromise: null,
+  lineIndexPromise: null,
+  routesPromise: null,
+  selectedLine: null,
   originMarker: null,
 };
 
@@ -48,7 +59,8 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution:
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ' +
-    'POIs: <a href="https://data.buenosaires.gob.ar/">Buenos Aires Data</a>',
+    'POIs: <a href="https://data.buenosaires.gob.ar/">Buenos Aires Data</a> · ' +
+    'Colectivos: <a href="https://datos.gob.ar/dataset/recorridos-de-servicios-de-colectivos-amba">Secretaría de Transporte</a>',
 }).addTo(map);
 
 state.isoLayer = L.layerGroup().addTo(map);
@@ -57,6 +69,18 @@ state.markerLayer = L.markerClusterGroup({
   maxClusterRadius: 48,
   spiderfyOnMaxZoom: true,
 }).addTo(map);
+state.busLayer = L.markerClusterGroup({
+  showCoverageOnHover: false,
+  maxClusterRadius: 38,
+  spiderfyOnMaxZoom: true,
+  iconCreateFunction: (cluster) =>
+    L.divIcon({
+      className: "bus-cluster-icon",
+      html: `<div class="bus-cluster"><span>${cluster.getChildCount()}</span></div>`,
+      iconSize: [30, 30],
+    }),
+}).addTo(map);
+state.routeLayer = L.layerGroup().addTo(map);
 
 const sidebarEl = document.getElementById("sidebar");
 const statusEl = document.getElementById("status");
@@ -66,6 +90,12 @@ const chartCanvas = document.getElementById("chart");
 const chartEmptyEl = document.getElementById("chart-empty");
 const toggleSidebarEl = document.getElementById("toggle-sidebar");
 const closeSidebarEl = document.getElementById("close-sidebar");
+const toggleBusStopsEl = document.getElementById("toggle-bus-stops");
+const busInfoEl = document.getElementById("bus-info");
+const lineInputEl = document.getElementById("line-input");
+const lineOptionsEl = document.getElementById("line-options");
+const showLineEl = document.getElementById("show-line");
+const clearLineEl = document.getElementById("clear-line");
 
 const originIcon = L.divIcon({
   className: "origin-icon",
@@ -132,6 +162,222 @@ function getPois(key) {
     state.poiCache.set(key, promise);
   }
   return state.poiCache.get(key);
+}
+
+/** Devuelve las paradas lógicas de colectivo, cacheando la promesa. */
+function getBusStops() {
+  if (!state.busStopsPromise) {
+    state.busStopsPromise = fetchJson(`${COLECTIVOS_DIR}/paradas.json`)
+      .then((data) => data.paradas || [])
+      .catch((error) => {
+        state.busStopsPromise = null;
+        throw error;
+      });
+  }
+  return state.busStopsPromise;
+}
+
+/** Devuelve el índice de líneas con sus recorridos (para el autocompletado). */
+function getLineIndex() {
+  if (!state.lineIndexPromise) {
+    state.lineIndexPromise = fetchJson(`${COLECTIVOS_DIR}/index.json`)
+      .then((data) => data.lineas || {})
+      .catch((error) => {
+        state.lineIndexPromise = null;
+        throw error;
+      });
+  }
+  return state.lineIndexPromise;
+}
+
+/** Devuelve los trazados de todas las líneas (carga diferida). */
+function getRoutes() {
+  if (!state.routesPromise) {
+    state.routesPromise = fetchJson(`${COLECTIVOS_DIR}/lineas.json`)
+      .then((data) => data.features || [])
+      .catch((error) => {
+        state.routesPromise = null;
+        throw error;
+      });
+  }
+  return state.routesPromise;
+}
+
+/** Normaliza el número de línea escrito por el usuario. */
+function normalizeLineInput(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (/^\d+$/.test(text)) return String(Number(text));
+  return text.toUpperCase();
+}
+
+/** Actualiza el mensaje de la sección de colectivos. */
+function setBusInfo(message) {
+  busInfoEl.textContent = message;
+}
+
+/** Crea un punto chico para una parada lógica; el color indica la oferta. */
+function busStopIcon(lineCount) {
+  const size = lineCount >= 5 ? 12 : lineCount >= 2 ? 10 : 8;
+  const color = lineCount >= 5 ? "#4a148c" : lineCount >= 2 ? "#6a1b9a" : "#9575cd";
+  return L.divIcon({
+    className: "bus-stop-icon",
+    html: `<span style="width:${size}px;height:${size}px;background:${color}"></span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+  });
+}
+
+/** Traduce el código compacto de sentidos a texto legible. */
+function sentidoText(code) {
+  if (code === "IV") return "ida y vuelta";
+  if (code === "I") return "ida";
+  if (code === "V") return "vuelta";
+  return "";
+}
+
+/** Arma el HTML del popup de una parada lógica. */
+function busPopupHtml(nombre, lineas, coordinates, origin) {
+  const title = nombre ? escapeHtml(nombre) : "Parada de colectivo";
+  const rows = [`<strong>🚌 ${title}</strong>`];
+  const distance = formatDistance(origin, coordinates);
+  if (distance) {
+    rows.push(`<span class="popup-distance">${distance}</span>`);
+  }
+  const detail = lineas
+    .map(([linea, code]) => {
+      const sentido = sentidoText(code);
+      return `Línea ${escapeHtml(linea)}${sentido ? ` · ${sentido}` : ""}`;
+    })
+    .join("<br>");
+  if (detail) {
+    rows.push(detail);
+  }
+  rows.push('<span class="popup-source">Fuente: Buenos Aires Data</span>');
+  return rows.join("<br>");
+}
+
+/** Dibuja las paradas lógicas que caen dentro de la isocrona seleccionada. */
+async function renderBusStops() {
+  const selection = state.selection;
+  if (!selection) {
+    state.busLayer.clearLayers();
+    return;
+  }
+  if (!state.busStopsEnabled) {
+    state.busLayer.clearLayers();
+    return;
+  }
+
+  let stops;
+  try {
+    stops = await getBusStops();
+  } catch (error) {
+    setBusInfo(`No se pudieron cargar las paradas: ${error.message}`);
+    return;
+  }
+  if (state.selection !== selection || !state.busStopsEnabled) return;
+
+  const polygon = selection.entry.geometry;
+  const [minLon, minLat, maxLon, maxLat] = turf.bbox(polygon);
+  state.busLayer.clearLayers();
+  let shown = 0;
+  for (const [lat, lon, nombre, lineas] of stops) {
+    if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
+    if (!turf.booleanPointInPolygon(turf.point([lon, lat]), polygon)) continue;
+    const marker = L.marker([lat, lon], { icon: busStopIcon(lineas.length) });
+    marker.bindPopup(() => busPopupHtml(nombre, lineas, [lon, lat], selection.clicked));
+    state.busLayer.addLayer(marker);
+    shown += 1;
+  }
+  setBusInfo(
+    `${shown} paradas dentro de la isocrona (una por lugar, con ida y vuelta juntas).`,
+  );
+}
+
+/** Completa el datalist con las líneas disponibles. */
+function fillLineOptions(index) {
+  const fragment = document.createDocumentFragment();
+  Object.keys(index).forEach((linea) => {
+    const option = document.createElement("option");
+    option.value = linea;
+    fragment.append(option);
+  });
+  lineOptionsEl.replaceChildren(fragment);
+}
+
+/** Dibuja el recorrido de una línea elegida (ida sólida, vuelta punteada). */
+async function showLine(rawValue) {
+  const linea = normalizeLineInput(rawValue);
+  if (!linea) {
+    setBusInfo("Escribí un número de línea (por ejemplo 12).");
+    return;
+  }
+
+  const index = await getLineIndex().catch(() => null);
+  if (index && !index[linea]) {
+    setBusInfo(`No hay recorrido oficial para la línea ${linea}.`);
+    return;
+  }
+
+  setBusInfo(`Cargando recorrido de la línea ${linea}...`);
+  let routes;
+  try {
+    routes = await getRoutes();
+  } catch (error) {
+    setBusInfo(`No se pudo cargar la línea ${linea}: ${error.message}`);
+    return;
+  }
+
+  state.routeLayer.clearLayers();
+  const features = routes.filter((feature) => feature.properties?.linea === linea);
+  if (!features.length) {
+    clearLineEl.hidden = true;
+    setBusInfo(`No hay recorrido oficial para la línea ${linea}.`);
+    return;
+  }
+
+  const recorridos = [
+    ...new Set(features.map((feature) => feature.properties.recorrido).filter(Boolean)),
+  ].sort();
+  const bounds = L.latLngBounds();
+  features.forEach((feature) => {
+    const isVuelta = feature.properties.sentido === "Vuelta";
+    const layer = L.geoJSON(feature, {
+      style: {
+        color: BUS_COLOR,
+        weight: isVuelta ? 3 : 4,
+        opacity: isVuelta ? 0.55 : 0.85,
+        dashArray: isVuelta ? "6 6" : null,
+      },
+    });
+    layer.bindTooltip(
+      `Línea ${escapeHtml(linea)} · Recorrido ${escapeHtml(feature.properties.recorrido || "")} · ${isVuelta ? "Vuelta" : "Ida"}`,
+      { sticky: true },
+    );
+    layer.addTo(state.routeLayer);
+    bounds.extend(layer.getBounds());
+  });
+
+  state.selectedLine = linea;
+  clearLineEl.hidden = false;
+  if (bounds.isValid()) {
+    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+  }
+  const recorridosText = recorridos.length ? `recorrido ${recorridos.join(", ")} · ` : "";
+  setBusInfo(
+    `Línea ${linea}: ${recorridosText}${features.length} trazados (ida sólida, vuelta punteada).`,
+  );
+}
+
+/** Quita el recorrido de línea dibujado. */
+function clearLine() {
+  state.routeLayer.clearLayers();
+  state.selectedLine = null;
+  clearLineEl.hidden = true;
+  lineInputEl.value = "";
+  setBusInfo(DEFAULT_BUS_INFO);
 }
 
 /** Busca la celda precomputada más cercana a un punto geográfico. */
@@ -440,7 +686,12 @@ async function renderSelection() {
   if (!enabled.length) {
     state.markerLayer.clearLayers();
     updateCountsUI(entry.counts);
-    setStatus("Elegí al menos una categoría para ver servicios en el mapa.", "error");
+    if (state.busStopsEnabled) {
+      await renderBusStops();
+      setStatus("Sin categorías de servicios: se muestran solo paradas de colectivo.", "ok");
+    } else {
+      setStatus("Elegí al menos una categoría para ver servicios en el mapa.", "error");
+    }
     return;
   }
 
@@ -472,6 +723,7 @@ async function renderSelection() {
   });
 
   updateCountsUI(entry.counts);
+  await renderBusStops();
   setStatus(`Isocrona lista: ${markerCount} servicios a 15 minutos.`, "ok");
 }
 
@@ -534,6 +786,31 @@ function bindEvents() {
   closeSidebarEl.addEventListener("click", () => {
     sidebarEl.classList.remove("open");
   });
+
+  toggleBusStopsEl.addEventListener("change", () => {
+    state.busStopsEnabled = toggleBusStopsEl.checked;
+    if (!state.busStopsEnabled) {
+      state.busLayer.clearLayers();
+      setBusInfo(DEFAULT_BUS_INFO);
+      return;
+    }
+    if (!state.selection) {
+      setBusInfo("Hacé clic en el mapa para ver las paradas a 15 minutos.");
+      return;
+    }
+    renderBusStops();
+  });
+
+  showLineEl.addEventListener("click", () => {
+    showLine(lineInputEl.value);
+  });
+  lineInputEl.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      showLine(lineInputEl.value);
+    }
+  });
+  clearLineEl.addEventListener("click", clearLine);
 }
 
 /** Carga datos iniciales y prepara el mapa. */
@@ -555,6 +832,11 @@ async function init() {
     buildCategories(categories);
     bindEvents();
     map.on("click", handleMapClick);
+
+    // La capa de colectivos es opcional: si no existe, la app sigue funcionando.
+    getLineIndex()
+      .then(fillLineOptions)
+      .catch(() => {});
 
     const total = grid.cells_total.toLocaleString("es-AR");
     setStatus(`Datos listos (${total} celdas). Hacé clic en el mapa.`, "ok");

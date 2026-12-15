@@ -225,6 +225,69 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Capa de colectivos */
+.bus-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.bus-toggle:hover {
+  background: #f4f7f5;
+}
+
+.bus-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: #6a1b9a;
+}
+
+.line-picker {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.line-picker input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.line-picker input:focus {
+  border-color: #6a1b9a;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(106, 27, 154, 0.15);
+}
+
+.line-picker button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #6a1b9a;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.line-picker button:hover {
+  background: #4a148c;
+}
+
+#bus-info {
+  margin-top: 6px;
+}
+
 .chart-wrap {
   position: relative;
   height: 190px;
@@ -398,6 +461,39 @@ body {
   box-shadow:
     0 0 0 3px rgba(21, 101, 192, 0.28),
     0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* Paradas lógicas de colectivo */
+.bus-stop-icon {
+  background: transparent;
+  border: 0;
+}
+
+.bus-stop-icon span {
+  display: block;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.bus-cluster-icon {
+  background: transparent;
+  border: 0;
+}
+
+.bus-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(106, 27, 154, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
 .leaflet-popup-content {

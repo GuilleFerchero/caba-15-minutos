@@ -29,12 +29,15 @@ from typing import Any
 import geopandas as gpd
 import networkx as nx
 import numpy as np
+import pandas as pd
 import shapely
 from pyproj import Transformer
 from shapely.geometry import MultiPoint, Point, mapping
 from shapely.strtree import STRtree
 
 from caba15.config import AppConfig, load_config, resolve_path
+from caba15.geo.bus_routes import load_bus_routes
+from caba15.geo.bus_stops import load_bus_stops
 from caba15.geo.graph import load_routing_graph
 from caba15.geo.isochrones import walking_radius_m
 from caba15.geo.pois import load_pois
@@ -43,6 +46,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_OUTPUT_DIR = "static/data"
 COORD_DIGITS = 6
+COORD_DIGITS_ROUTES = 5
 
 
 class _NodeIndex:
@@ -327,6 +331,159 @@ def _write_pois(dataset: _PoiDataset, config: AppConfig, output: Path) -> None:
         logger.info("POIs exportados para %s: %s", category, len(features))
 
 
+def _line_sort_key(linea: str) -> tuple[int, int | str]:
+    """Ordena líneas numéricas por valor y el resto alfabéticamente."""
+    return (0, int(linea)) if linea.isdigit() else (1, linea)
+
+
+def _stop_sentidos(items: list[Any]) -> list[list[str]]:
+    """Agrupa los sentidos de cada línea en códigos compactos ``I``, ``V`` o ``IV``."""
+    grouped: dict[str, set[str]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        linea = str(item.get("linea", "")).strip()
+        if not linea:
+            continue
+        sentido = str(item.get("sentido", "")).strip()
+        code = "I" if sentido == "Ida" else "V" if sentido == "Vuelta" else ""
+        grouped.setdefault(linea, set()).add(code)
+
+    result: list[list[str]] = []
+    for linea in sorted(grouped, key=_line_sort_key):
+        codes = grouped[linea]
+        compact = ("I" if "I" in codes else "") + ("V" if "V" in codes else "")
+        result.append([linea, compact])
+    return result
+
+
+def _bus_stops_payload(stops: gpd.GeoDataFrame, config: AppConfig) -> list[list[Any]]:
+    """Arma la lista compacta ``[lat, lon, nombre, [[linea, sentidos], ...]]``."""
+    if stops is None or stops.empty:
+        return []
+    geographic = stops.to_crs(config.crs_geografico)
+    names = geographic["nombre"] if "nombre" in geographic.columns else [None] * len(geographic)
+    props = geographic["props"] if "props" in geographic.columns else [None] * len(geographic)
+    records: list[list[Any]] = []
+    for geometry, nombre, raw_props in zip(geographic.geometry, names, props, strict=True):
+        if geometry is None or geometry.is_empty:
+            continue
+        lineas = _parse_props(raw_props).get("lineas", [])
+        grouped = _stop_sentidos(lineas if isinstance(lineas, list) else [])
+        if not grouped:
+            continue
+        records.append(
+            [
+                round(float(geometry.y), COORD_DIGITS),
+                round(float(geometry.x), COORD_DIGITS),
+                nombre if isinstance(nombre, str) else None,
+                grouped,
+            ]
+        )
+    records.sort(key=lambda item: (-item[0], item[1], item[2] or ""))
+    return records
+
+
+def _routes_payload(
+    routes: gpd.GeoDataFrame,
+    config: AppConfig,
+    simplify_m: float,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Simplifica los trazados y arma el GeoJSON y el índice de líneas."""
+    empty = ({"type": "FeatureCollection", "features": []}, {"lineas": {}})
+    if routes is None or routes.empty:
+        return empty
+
+    metric = routes.to_crs(config.crs_metrico).copy()
+    required = {"linea", "recorrido", "sentido", "geometry"}
+    missing = sorted(required - set(metric.columns))
+    if missing:
+        raise ValueError(f"Recorridos sin columnas requeridas: {missing}")
+    metric = metric[metric.geometry.notna() & ~metric.geometry.is_empty]
+    if simplify_m > 0:
+        metric["geometry"] = metric.geometry.simplify(simplify_m, preserve_topology=False)
+    metric = metric[
+        metric.geometry.notna()
+        & ~metric.geometry.is_empty
+        & metric.geometry.geom_type.isin(["LineString", "MultiLineString"])
+    ]
+
+    geographic = metric.to_crs(config.crs_geografico)
+    features: list[dict[str, Any]] = []
+    index: dict[str, set[str]] = {}
+    for row in geographic.itertuples():
+        linea = "" if pd.isna(row.linea) else str(row.linea)
+        if not linea:
+            continue
+        recorrido = "" if pd.isna(row.recorrido) else str(row.recorrido)
+        sentido = "" if pd.isna(row.sentido) else str(row.sentido)
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {"linea": linea, "recorrido": recorrido, "sentido": sentido},
+                "geometry": _round_floats(mapping(row.geometry), COORD_DIGITS_ROUTES),
+            }
+        )
+        index.setdefault(linea, set()).add(recorrido)
+
+    lines = {
+        linea: sorted(recorridos)
+        for linea, recorridos in sorted(index.items(), key=lambda item: _line_sort_key(item[0]))
+    }
+    return {"type": "FeatureCollection", "features": features}, {"lineas": lines}
+
+
+def export_colectivos_data(
+    output_dir: Path | str = DEFAULT_OUTPUT_DIR,
+    *,
+    simplify_m: float | None = None,
+    bus_stops: gpd.GeoDataFrame | None = None,
+    bus_routes: gpd.GeoDataFrame | None = None,
+) -> dict[str, int]:
+    """Genera la capa de colectivos: paradas lógicas, trazados e índice.
+
+    La capa es independiente de la grilla de isocronas: el frontend la carga
+    solo cuando el usuario activa las paradas o elige una línea.
+
+    Args:
+        output_dir: Carpeta de salida (relativa a la raíz o absoluta).
+        simplify_m: Simplificación de los recorridos en metros; por defecto usa
+            ``config.colectivos.simplificar_recorridos_m``.
+        bus_stops: Paradas lógicas opcionales (tests o datos externos); por
+            defecto se cargan del cache ya agrupadas.
+        bus_routes: Recorridos opcionales; por defecto se cargan del cache.
+
+    Returns:
+        Resumen con cantidad de paradas, trayectos y líneas exportadas.
+    """
+    config = load_config()
+    output = Path(output_dir)
+    if not output.is_absolute():
+        output = resolve_path(str(output))
+    tolerance = config.colectivos.simplificar_recorridos_m if simplify_m is None else simplify_m
+
+    stops = bus_stops if bus_stops is not None else load_bus_stops()
+    routes = bus_routes if bus_routes is not None else load_bus_routes()
+    paradas = _bus_stops_payload(stops, config)
+    routes_fc, index = _routes_payload(routes, config, tolerance)
+
+    if not paradas and not routes_fc["features"]:
+        logger.warning("No hay datos de colectivos en cache; no se exportó la capa.")
+        return {"paradas": 0, "trayectos": 0, "lineas": 0}
+
+    target = output / "colectivos"
+    _write_json(target / "paradas.json", {"paradas": paradas})
+    _write_json(target / "lineas.json", routes_fc)
+    _write_json(target / "index.json", index)
+    summary = {
+        "paradas": len(paradas),
+        "trayectos": len(routes_fc["features"]),
+        "lineas": len(index["lineas"]),
+    }
+    logger.info("Capa de colectivos exportada: %s", summary)
+    return summary
+
+
 def _summary_from_manifest(manifest: dict[str, Any], output: Path) -> dict[str, Any]:
     """Devuelve un resumen liviano a partir del manifiesto exportado."""
     return {
@@ -351,6 +508,9 @@ def export_static_data(
     include_bus_stops: bool = False,
     graph: Any | None = None,
     pois: gpd.GeoDataFrame | None = None,
+    bus_stops: gpd.GeoDataFrame | None = None,
+    bus_routes: gpd.GeoDataFrame | None = None,
+    routes_simplify_m: float | None = None,
 ) -> dict[str, Any]:
     """Genera todos los archivos estáticos de la aplicación.
 
@@ -366,9 +526,12 @@ def export_static_data(
             (por defecto se excluyen para aliviar la primera versión).
         graph: Grafo de ruteo opcional (para tests).
         pois: GeoDataFrame de POIs opcional (para tests).
+        bus_stops: Paradas lógicas opcionales para la capa de colectivos.
+        bus_routes: Recorridos opcionales para la capa de colectivos.
+        routes_simplify_m: Simplificación de los recorridos en metros.
 
     Returns:
-        Resumen con cantidad de celdas, chunks y POIs exportados.
+        Resumen con cantidad de celdas, chunks, POIs y colectivos exportados.
     """
     config = load_config()
     if minutes not in config.isocronas_minutos:
@@ -389,7 +552,7 @@ def export_static_data(
         return _summary_from_manifest(manifest, output)
 
     if output.exists() and force:
-        for subdirectory in ("chunks", "pois"):
+        for subdirectory in ("chunks", "pois", "colectivos"):
             shutil.rmtree(output / subdirectory, ignore_errors=True)
 
     routing_graph = graph if graph is not None else load_routing_graph()
@@ -469,6 +632,13 @@ def export_static_data(
     for chunk_id, entries in chunks.items():
         _write_json(output / "chunks" / f"iso_{chunk_id}.json", {"cells": entries})
 
+    colectivos = export_colectivos_data(
+        output,
+        simplify_m=routes_simplify_m,
+        bus_stops=bus_stops,
+        bus_routes=bus_routes,
+    )
     summary = _summary_from_manifest(manifest, output)
+    summary["colectivos"] = colectivos
     logger.info("Exportación estática lista: %s", summary)
     return summary

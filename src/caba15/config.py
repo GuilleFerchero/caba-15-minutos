@@ -63,7 +63,21 @@ class PathsConfig(BaseModel):
     grafo: str = "cache/caba_walk.graphml"
     pois: str = "cache/pois_caba.gpkg"
     bus_stops: str = "cache/bus_stops.gpkg"
+    bus_routes: str = "cache/bus_routes.gpkg"
     gcba_pois: str = "cache/gcba_pois.gpkg"
+
+
+class ColectivosConfig(BaseModel):
+    """Parámetros de la capa de colectivos del export estático.
+
+    Args:
+        distancia_parada_logica_m: Distancia máxima entre postes que comparten
+            una línea para agruparlos en una sola parada lógica.
+        simplificar_recorridos_m: Tolerancia de simplificación de los trazados.
+    """
+
+    distancia_parada_logica_m: float = 60.0
+    simplificar_recorridos_m: float = 10.0
 
 
 class AppConfig(BaseModel):
@@ -76,6 +90,7 @@ class AppConfig(BaseModel):
     isocrona_ratio_concavidad: float = 0.3
     ciudad: CityConfig
     rutas: PathsConfig = Field(default_factory=PathsConfig)
+    colectivos: ColectivosConfig = Field(default_factory=ColectivosConfig)
     categorias_poi: dict[str, PoiCategory] = Field(default_factory=dict)
     fuentes_oficiales: list[OfficialPoiSource] = Field(default_factory=list)
 
@@ -113,6 +128,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         config.rutas.grafo = str(cache / "caba_walk.graphml")
         config.rutas.pois = str(cache / "pois_caba.gpkg")
         config.rutas.bus_stops = str(cache / "bus_stops.gpkg")
+        config.rutas.bus_routes = str(cache / "bus_routes.gpkg")
         config.rutas.gcba_pois = str(cache / "gcba_pois.gpkg")
     return config
 

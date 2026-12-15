@@ -9,10 +9,14 @@ from pathlib import Path
 import geopandas as gpd
 import networkx as nx
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point
 
 from caba15.config import load_config
-from caba15.static_export import _NodeIndex, export_static_data
+from caba15.static_export import (
+    _NodeIndex,
+    export_colectivos_data,
+    export_static_data,
+)
 
 
 def _grid_graph(size: int = 5, step: float = 100.0) -> nx.MultiGraph:
@@ -40,6 +44,58 @@ def _pois() -> gpd.GeoDataFrame:
         ],
         geometry=[Point(200, 200), Point(100, 100), Point(300, 300)],
         crs=config.crs_metrico,
+    )
+
+
+def _bus_stops() -> gpd.GeoDataFrame:
+    """Paradas lógicas sintéticas: una con ida y vuelta y otra sin líneas."""
+    return gpd.GeoDataFrame(
+        [
+            {
+                "nombre": "SANTA FE 1902",
+                "props": json.dumps(
+                    {
+                        "lineas": [
+                            {"linea": "12", "sentido": "Ida"},
+                            {"linea": "12", "sentido": "Vuelta"},
+                            {"linea": "39", "sentido": "Ida"},
+                        ]
+                    }
+                ),
+                "geometry": Point(-58.39, -34.60),
+            },
+            {"nombre": "SIN DATOS", "props": None, "geometry": Point(-58.38, -34.61)},
+        ],
+        geometry="geometry",
+        crs="EPSG:4326",
+    )
+
+
+def _bus_routes() -> gpd.GeoDataFrame:
+    """Recorridos sintéticos con una línea numérica y EBUS."""
+    return gpd.GeoDataFrame(
+        [
+            {
+                "linea": "12",
+                "recorrido": "A",
+                "sentido": "Ida",
+                "geometry": LineString([(-58.40, -34.60), (-58.39, -34.60), (-58.38, -34.60)]),
+            },
+            {
+                "linea": "12",
+                "recorrido": "A",
+                "sentido": "Vuelta",
+                "geometry": LineString([(-58.38, -34.601), (-58.40, -34.601)]),
+            },
+            {
+                "linea": "EBUS",
+                "recorrido": "LEZAMA",
+                "sentido": "Ida",
+                "geometry": LineString([(-58.42, -34.59), (-58.41, -34.59)]),
+            },
+        ],
+        geometry="geometry",
+        crs="EPSG:4326",
     )
 
 
@@ -124,6 +180,59 @@ def test_export_excluye_paradas_por_defecto(
     )
 
     assert calls == [False]
+
+
+def test_export_colectivos_data(tmp_path: Path) -> None:
+    """La capa de colectivos exporta paradas compactas, trazados e índice."""
+    summary = export_colectivos_data(
+        tmp_path,
+        simplify_m=5.0,
+        bus_stops=_bus_stops(),
+        bus_routes=_bus_routes(),
+    )
+
+    assert summary == {"paradas": 1, "trayectos": 3, "lineas": 2}
+
+    paradas = json.loads((tmp_path / "colectivos" / "paradas.json").read_text(encoding="utf-8"))
+    assert paradas["paradas"] == [[-34.6, -58.39, "SANTA FE 1902", [["12", "IV"], ["39", "I"]]]]
+
+    lineas = json.loads((tmp_path / "colectivos" / "lineas.json").read_text(encoding="utf-8"))
+    assert lineas["type"] == "FeatureCollection"
+    assert len(lineas["features"]) == 3
+    first = lineas["features"][0]
+    assert first["properties"] == {"linea": "12", "recorrido": "A", "sentido": "Ida"}
+    assert first["geometry"]["type"] == "LineString"
+    assert all(len(point) == 2 for point in first["geometry"]["coordinates"])
+    assert all(
+        len(str(value).split(".")[-1]) <= 5
+        for point in first["geometry"]["coordinates"]
+        for value in point
+    )
+
+    index = json.loads((tmp_path / "colectivos" / "index.json").read_text(encoding="utf-8"))
+    assert index["lineas"] == {"12": ["A"], "EBUS": ["LEZAMA"]}
+
+
+def test_export_static_data_incluye_colectivos(tmp_path: Path) -> None:
+    """La exportación completa genera también la capa de colectivos."""
+    summary = export_static_data(
+        tmp_path,
+        cell_size_m=100.0,
+        chunk_cells=2,
+        minutes=5,
+        simplify_m=5.0,
+        max_snap_m=200.0,
+        force=True,
+        graph=_grid_graph(),
+        pois=_pois(),
+        bus_stops=_bus_stops(),
+        bus_routes=_bus_routes(),
+    )
+
+    assert summary["colectivos"] == {"paradas": 1, "trayectos": 3, "lineas": 2}
+    assert (tmp_path / "colectivos" / "paradas.json").exists()
+    assert (tmp_path / "colectivos" / "lineas.json").exists()
+    assert (tmp_path / "colectivos" / "index.json").exists()
 
 
 def test_export_static_data_salta_si_existe(tmp_path: Path) -> None:
