@@ -85,11 +85,10 @@ python scripts/build_static.py --force
 
 Parámetros útiles: `--cell-size` (200 m por defecto), `--minutes` (15),
 `--simplify` (25 m), `--max-snap` y `--chunk-cells`. Las paradas de colectivo
-se excluyen por defecto para mantener liviana la primera versión; para
-incluirlas:
+se incluyen por defecto; para generar un export más liviano sin ellas:
 
 ```powershell
-python scripts/build_static.py --force --con-paradas
+python scripts/build_static.py --force --sin-paradas
 ```
 
 La **capa de colectivos** (paradas lógicas + recorridos por línea) se exporta
@@ -148,12 +147,12 @@ Las paradas de colectivo **no** vienen de OSM: se descargan del CSV oficial
 cache. Cada parada expone en `props.lineas` la lista
 de `{linea, sentido}` (sentido `Ida`/`Vuelta`).
 
-El export estático **omite las paradas de colectivo por defecto** para que la
-primera versión sea liviana (7.000 paradas menos y un gráfico más legible). El
-flag `--con-paradas` las incluye sin tocar el código; el endpoint de la API las
-sigue devolviendo.
+El export estático **incluye las paradas de colectivo dentro de `transporte`**
+(suman 6.099 POIs y engordan el JSON de esa categoría). El flag `--sin-paradas`
+permite generar un export más liviano sin ellas; el endpoint de la API también
+las devuelve.
 
-Al cargarlas (API, `--con-paradas` y capa de colectivos), los postes a ≤60 m que
+Al cargarlas (API, export y capa de colectivos), los postes a ≤60 m que
 comparten alguna línea se fusionan en una **parada lógica** (`colectivos.
 distancia_parada_logica_m`): 7.027 postes quedan en 6.099 paradas. Así la ida y
 la vuelta de una línea a la misma altura se muestran juntas en un solo marcador
@@ -164,7 +163,8 @@ defecto:
 
 - **Paradas dentro de la isocrona**: marcador propio (chico, coloreado según
   cuántas líneas paran) con cluster; reutiliza las paradas lógicas y se filtra
-  a la vez por bbox y por el polígono de la isocrona.
+  a la vez por bbox y por el polígono de la isocrona. Si esta capa está activa,
+  sus marcadores reemplazan a los de `transporte` para no duplicar puntos.
 - **Ver línea**: selector con autocompletado que dibuja bajo demanda los
   trazados oficiales de la línea elegida (ida sólida, vuelta punteada) y hace
   zoom a su recorrido. El color aproxima la **librea de la línea** con un mapa
@@ -265,8 +265,8 @@ La app publicada usa un export precomputado:
   selector de línea con trazados simplificados bajo demanda, coloreados con una
   librea aproximada por línea (fallback por empresa si falta el dato).
 
-Con el export por defecto (sin paradas en la capa de servicios) son 20.750
-POIs y 9,76 MB en total, 1,32 MB comprimidos. Los datos de `static/data/` se
+Con el export por defecto (paradas incluidas en `transporte`) son 26.849 POIs y
+11,23 MB en total, 1,45 MB comprimidos. Los datos de `static/data/` se
 versionan; `cache/` no.
 
 ## Subagentes de opencode

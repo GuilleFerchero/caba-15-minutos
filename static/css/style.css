@@ -469,7 +469,16 @@ body {
   border: 0;
 }
 
-.bus-stop-icon span {
+.bus-stop-hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.bus-stop-dot {
   display: block;
   border-radius: 50%;
   border: 1.5px solid #ffffff;

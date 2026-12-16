@@ -63,9 +63,10 @@ def main() -> None:
         help="Distancia máxima al nodo de red para incluir una celda (por defecto 200 m).",
     )
     parser.add_argument(
-        "--con-paradas",
-        action="store_true",
-        help="Incluye las paradas de colectivo dentro de la categoría transporte.",
+        "--sin-paradas",
+        dest="con_paradas",
+        action="store_false",
+        help="Omite las paradas de colectivo de la categoría transporte.",
     )
     parser.add_argument(
         "--simplify-lineas",

@@ -58,14 +58,34 @@ def load_pois(include_bus_stops: bool = True) -> gpd.GeoDataFrame:
     if not bus_stops.empty:
         bus_stops = bus_stops.to_crs(pois.crs).copy()
         bus_stops["categoria"] = "transporte"
-        if "props" not in bus_stops.columns:
-            bus_stops["props"] = None
+        raw_props = (
+            bus_stops["props"] if "props" in bus_stops.columns else [None] * len(bus_stops)
+        )
+        bus_stops["props"] = [_mark_bus_stop(raw) for raw in raw_props]
         pois = gpd.GeoDataFrame(
             pd.concat([pois, bus_stops], ignore_index=True),
             crs=pois.crs,
         )
         logger.info("Paradas de colectivo sumadas a transporte: %s", len(bus_stops))
     return pois
+
+
+def _mark_bus_stop(raw: Any) -> str:
+    """Agrega ``parada_colectivo`` a las props de una parada de colectivo.
+
+    El frontend usa la marca para no duplicar el marcador cuando la capa
+    específica de paradas está activa.
+    """
+    props: dict[str, Any] = {}
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, dict):
+            props = parsed
+    props["parada_colectivo"] = True
+    return json.dumps(props, ensure_ascii=False)
 
 
 def filter_pois_within(

@@ -543,7 +543,7 @@ def export_static_data(
     simplify_m: float = 25.0,
     max_snap_m: float = 200.0,
     force: bool = False,
-    include_bus_stops: bool = False,
+    include_bus_stops: bool = True,
     graph: Any | None = None,
     pois: gpd.GeoDataFrame | None = None,
     bus_stops: gpd.GeoDataFrame | None = None,
@@ -561,7 +561,7 @@ def export_static_data(
         max_snap_m: Distancia máxima al nodo de red para incluir una celda.
         force: Regenera aunque exista ``grid.json``.
         include_bus_stops: Suma las paradas de colectivo a ``transporte``
-            (por defecto se excluyen para aliviar la primera versión).
+            (por defecto se incluyen; ``False`` genera un export más liviano).
         graph: Grafo de ruteo opcional (para tests).
         pois: GeoDataFrame de POIs opcional (para tests).
         bus_stops: Paradas lógicas opcionales para la capa de colectivos.

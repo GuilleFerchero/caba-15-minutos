@@ -11,6 +11,15 @@ import pytest
 from shapely.geometry import Point
 
 from caba15.geo.bus_stops import build_bus_stops, merge_bus_stops
+from caba15.geo.pois import _mark_bus_stop
+
+
+def test_mark_bus_stop() -> None:
+    """Las props de una parada llevan la marca que evita duplicar el marcador."""
+    props = json.loads(_mark_bus_stop('{"lineas": [{"linea": "12", "sentido": "Ida"}]}'))
+    assert props["parada_colectivo"] is True
+    assert props["lineas"][0]["linea"] == "12"
+    assert json.loads(_mark_bus_stop(None)) == {"parada_colectivo": True}
 
 
 def _write_csv(tmp_path: Path) -> Path:

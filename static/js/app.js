@@ -75,6 +75,13 @@ state.busLayer = L.markerClusterGroup({
   showCoverageOnHover: false,
   maxClusterRadius: 38,
   spiderfyOnMaxZoom: true,
+  spiderfyDistanceMultiplier: 2,
+  spiderLegPolylineOptions: {
+    weight: 1.5,
+    color: "#6a1b9a",
+    opacity: 0.5,
+    interactive: false,
+  },
   iconCreateFunction: (cluster) =>
     L.divIcon({
       className: "bus-cluster-icon",
@@ -218,16 +225,20 @@ function setBusInfo(message) {
   busInfoEl.textContent = message;
 }
 
-/** Crea un punto chico para una parada lógica; el color indica la oferta. */
+/** Crea una parada lógica; el punto es chico pero el área clickeable es amplia. */
 function busStopIcon(lineCount) {
-  const size = lineCount >= 5 ? 12 : lineCount >= 2 ? 10 : 8;
+  const dot = lineCount >= 5 ? 14 : lineCount >= 2 ? 12 : 10;
+  const hit = 24;
   const color = lineCount >= 5 ? "#4a148c" : lineCount >= 2 ? "#6a1b9a" : "#9575cd";
   return L.divIcon({
     className: "bus-stop-icon",
-    html: `<span style="width:${size}px;height:${size}px;background:${color}"></span>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -size / 2],
+    html:
+      '<span class="bus-stop-hit">' +
+      `<span class="bus-stop-dot" style="width:${dot}px;height:${dot}px;` +
+      `background:${color}"></span></span>`,
+    iconSize: [hit, hit],
+    iconAnchor: [hit / 2, hit / 2],
+    popupAnchor: [0, -dot / 2],
   });
 }
 
@@ -265,11 +276,11 @@ async function renderBusStops() {
   const selection = state.selection;
   if (!selection) {
     state.busLayer.clearLayers();
-    return;
+    return 0;
   }
   if (!state.busStopsEnabled) {
     state.busLayer.clearLayers();
-    return;
+    return 0;
   }
 
   let stops;
@@ -277,9 +288,9 @@ async function renderBusStops() {
     stops = await getBusStops();
   } catch (error) {
     setBusInfo(`No se pudieron cargar las paradas: ${error.message}`);
-    return;
+    return 0;
   }
-  if (state.selection !== selection || !state.busStopsEnabled) return;
+  if (state.selection !== selection || !state.busStopsEnabled) return 0;
 
   const polygon = selection.entry.geometry;
   const [minLon, minLat, maxLon, maxLat] = turf.bbox(polygon);
@@ -288,7 +299,10 @@ async function renderBusStops() {
   for (const [lat, lon, nombre, lineas] of stops) {
     if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
     if (!turf.booleanPointInPolygon(turf.point([lon, lat]), polygon)) continue;
-    const marker = L.marker([lat, lon], { icon: busStopIcon(lineas.length) });
+    const marker = L.marker([lat, lon], {
+      icon: busStopIcon(lineas.length),
+      bubblingMouseEvents: false,
+    });
     marker.bindPopup(() => busPopupHtml(nombre, lineas, [lon, lat], selection.clicked));
     state.busLayer.addLayer(marker);
     shown += 1;
@@ -296,6 +310,7 @@ async function renderBusStops() {
   setBusInfo(
     `${shown} paradas dentro de la isocrona (una por lugar, con ida y vuelta juntas).`,
   );
+  return shown;
 }
 
 /** Completa el datalist con las líneas disponibles. */
@@ -734,8 +749,11 @@ async function renderSelection() {
 
   state.markerLayer.clearLayers();
   let markerCount = 0;
+  // Con la capa de paradas activa, sus marcadores ya muestran cada parada.
+  const hideBusStopPois = state.busStopsEnabled;
   results.forEach(({ category, inside }) => {
     inside.forEach((feature) => {
+      if (hideBusStopPois && feature.properties?.props?.parada_colectivo) return;
       const [lon, lat] = feature.geometry.coordinates;
       const marker = L.marker([lat, lon], { icon: poiIcon(category) });
       const origin = selection.clicked;
@@ -747,12 +765,23 @@ async function renderSelection() {
   });
 
   updateCountsUI(entry.counts);
-  await renderBusStops();
-  setStatus(`Isocrona lista: ${markerCount} servicios a 15 minutos.`, "ok");
+  const busStops = await renderBusStops();
+  const stopsText = busStops ? ` y ${busStops} paradas` : "";
+  setStatus(`Isocrona lista: ${markerCount} servicios${stopsText} a 15 minutos.`, "ok");
+}
+
+/** Indica si el clic cayó sobre un marcador, popup o control del mapa. */
+function clickedOnOverlay(event) {
+  const target = event.originalEvent?.target;
+  return Boolean(
+    target instanceof Element &&
+      target.closest(".leaflet-marker-icon, .leaflet-popup, .leaflet-control"),
+  );
 }
 
 /** Maneja el clic en el mapa: busca la celda y muestra su isocrona. */
 async function handleMapClick(event) {
+  if (clickedOnOverlay(event)) return;
   const requestSeq = ++state.requestSeq;
   const { cell, distanceM } = nearestCell(event.latlng.lat, event.latlng.lng);
 
@@ -816,13 +845,14 @@ function bindEvents() {
     if (!state.busStopsEnabled) {
       state.busLayer.clearLayers();
       setBusInfo(DEFAULT_BUS_INFO);
+      if (state.selection) refreshSelection();
       return;
     }
     if (!state.selection) {
       setBusInfo("Hacé clic en el mapa para ver las paradas a 15 minutos.");
       return;
     }
-    renderBusStops();
+    refreshSelection();
   });
 
   showLineEl.addEventListener("click", () => {

@@ -170,10 +170,33 @@ def test_export_static_data(tmp_path: Path) -> None:
     assert {item["key"] for item in categorias} == set(load_config().categorias_poi)
 
 
-def test_export_excluye_paradas_por_defecto(
+def test_export_incluye_paradas_por_defecto(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """El flag ``include_bus_stops`` se propaga al cargar los POIs."""
+    """Por defecto las paradas de colectivo se suman a transporte."""
+    calls: list[bool] = []
+
+    def _fake_load_pois(include_bus_stops: bool = True) -> gpd.GeoDataFrame:
+        calls.append(include_bus_stops)
+        return _pois()
+
+    monkeypatch.setattr("caba15.static_export.load_pois", _fake_load_pois)
+
+    export_static_data(
+        tmp_path,
+        cell_size_m=100.0,
+        minutes=5,
+        force=True,
+        graph=_grid_graph(),
+    )
+
+    assert calls == [True]
+
+
+def test_export_puede_excluir_paradas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``include_bus_stops=False`` sigue permitiendo un export más liviano."""
     calls: list[bool] = []
 
     def _fake_load_pois(include_bus_stops: bool = True) -> gpd.GeoDataFrame:
