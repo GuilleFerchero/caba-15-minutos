@@ -28,8 +28,8 @@ def test_line_livery_tonos_conocidos() -> None:
 
 
 def test_line_livery_sin_dato() -> None:
-    """La línea 141 y cualquier desconocida caen al fallback de empresa."""
-    assert line_livery("141") is None
+    """Cualquier línea desconocida cae al fallback de empresa."""
+    assert line_livery("141") == ("#d62728", None, "rojo")
     assert line_livery("9999") is None
     assert line_livery("") is None
 

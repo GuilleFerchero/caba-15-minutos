@@ -185,7 +185,7 @@ Cada línea pertenece a una sola empresa (90 empresas para las 138 líneas del
 KML). La exportación guarda `empresa`, `color`, `banda` y `librea`: color y
 banda salen de un mapa manual de libreas aproximadas (`src/caba15/livery.py`),
 no de un dataset oficial. Las líneas blancas llevan un borde oscuro y las de dos
-tonos un contorno; la línea 141, sin librea cargada, usa el color estable por
+tonos un contorno; las líneas sin librea cargada usan el color estable por
 empresa como fallback.
 
 Los archivos `static/data/colectivos/{paradas,lineas,index}.json` pesan ~2,5 MB
@@ -263,7 +263,7 @@ La app publicada usa un export precomputado:
   (1 cuadra ≈ 100 m) desde el punto elegido.
 - **Colectivos**: capa separada con paradas lógicas dentro de la isocrona y
   selector de línea con trazados simplificados bajo demanda, coloreados con una
-  librea aproximada por línea (fallback por empresa para la 141).
+  librea aproximada por línea (fallback por empresa si falta el dato).
 
 Con el export por defecto (sin paradas en la capa de servicios) son 20.750
 POIs y 9,76 MB en total, 1,32 MB comprimidos. Los datos de `static/data/` se

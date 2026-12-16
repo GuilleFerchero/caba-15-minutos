@@ -128,6 +128,7 @@ LINE_COLORS: dict[str, str] = {
     "135": "verde",
     "136": "blanco",
     "140": "rojo",
+    "141": "rojo",
     "143": "rojo",
     "145": "violeta",
     "146": "blanco y azul",

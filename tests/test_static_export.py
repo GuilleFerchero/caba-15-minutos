@@ -99,7 +99,7 @@ def _bus_routes() -> gpd.GeoDataFrame:
                 "geometry": LineString([(-58.42, -34.59), (-58.41, -34.59)]),
             },
             {
-                "linea": "141",
+                "linea": "999",
                 "recorrido": "A",
                 "sentido": "Ida",
                 "empresa": "EMPRESA SIN LIBREA",
@@ -249,7 +249,7 @@ def test_export_colectivos_data(tmp_path: Path) -> None:
     )
 
     index = json.loads((tmp_path / "colectivos" / "index.json").read_text(encoding="utf-8"))
-    assert index["lineas"] == {"12": ["A"], "141": ["A"], "EBUS": ["LEZAMA"]}
+    assert index["lineas"] == {"12": ["A"], "999": ["A"], "EBUS": ["LEZAMA"]}
 
 
 def test_export_static_data_incluye_colectivos(tmp_path: Path) -> None:
