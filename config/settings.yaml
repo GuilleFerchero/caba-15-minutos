@@ -17,6 +17,7 @@ rutas:
   bus_stops: "cache/bus_stops.gpkg"
   bus_routes: "cache/bus_routes.gpkg"
   gcba_pois: "cache/gcba_pois.gpkg"
+  renabap: "cache/renabap_caba.geojson"
 
 # Capa de colectivos del export estático.
 colectivos:

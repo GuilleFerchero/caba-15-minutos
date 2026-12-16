@@ -3,7 +3,8 @@
 Analizador de accesibilidad peatonal para la Ciudad Autónoma de Buenos Aires.
 El usuario hace clic en cualquier punto del mapa y ve la **isocrona de 15
 minutos a pie** con todos los servicios alcanzables, una barra lateral para
-filtrarlos y un gráfico de torta o barras con la composición del área.
+filtrarlos y un gráfico de torta o barras con la composición del área. También
+incluye capas opcionales de colectivos y de barrios populares del ReNaBaP.
 
 **Demo:** <https://guilleferchero.github.io/caba-15-minutos/>
 
@@ -50,6 +51,7 @@ python scripts/download_pois.py
 python scripts/download_gcba_pois.py
 python scripts/download_bus_stops.py
 python scripts/download_bus_routes.py
+python scripts/download_renabap.py
 python scripts/build_static.py --force
 
 # Vista previa de la app estática
@@ -67,6 +69,7 @@ python scripts/download_pois.py
 python scripts/download_gcba_pois.py
 python scripts/download_bus_stops.py
 python scripts/download_bus_routes.py
+python scripts/download_renabap.py
 ```
 
 Los scripts guardan el resultado en `cache/` (no versionado). Si ya existe el
@@ -100,6 +103,20 @@ python scripts/build_static.py --solo-colectivos
 
 `--simplify-lineas` ajusta la tolerancia de simplificación de los trazados
 (10 m por defecto).
+
+La **capa de barrios populares** se genera desde el GeoJSON oficial del ReNaBaP.
+El downloader filtra los 49 barrios de CABA (~80.500 familias) y guarda el cache
+`cache/renabap_caba.geojson`; el export simplifica los polígonos a 15 m y genera
+`static/data/renabap.json` (~19 KB):
+
+```powershell
+python scripts/download_renabap.py
+python scripts/build_static.py --solo-renabap
+```
+
+La capa está apagada por defecto en la app y se carga recién al activar
+**Barrios populares**. Cada polígono muestra nombre, comuna, localidad y
+cantidad aproximada de familias; los límites son aproximados.
 
 ## Publicación
 
@@ -198,6 +215,7 @@ Los archivos `static/data/colectivos/{paradas,lineas,index}.json` pesan ~2,5 MB
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | POIs, red peatonal y tiles del mapa. | [ODbL](https://opendatacommons.org/licenses/odbl/) |
 | [Buenos Aires Data](https://data.buenosaires.gob.ar/) | POIs oficiales (farmacias, hospitales, centros de salud privados, establecimientos educativos, espacios verdes, estaciones de subte y comisarías), paradas de colectivo y recorridos de las líneas que faltan en AMBA. | CC-BY-2.5-AR |
 | [Secretaría de Transporte (datos.gob.ar)](https://datos.gob.ar/dataset/recorridos-de-servicios-de-colectivos-amba) | Recorridos (trazados) de colectivos de AMBA. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [ReNaBaP (SISU)](https://www.argentina.gob.ar/obras-publicas/sisu/renabap) | Polígonos y familias de los barrios populares de CABA. | Consultar términos en el sitio oficial. |
 
 Overture Maps se evaluó en el [benchmark de fuentes](analysis/poi_benchmark/report.md)
 pero **no** se usa en la app publicada.

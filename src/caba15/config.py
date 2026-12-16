@@ -65,6 +65,7 @@ class PathsConfig(BaseModel):
     bus_stops: str = "cache/bus_stops.gpkg"
     bus_routes: str = "cache/bus_routes.gpkg"
     gcba_pois: str = "cache/gcba_pois.gpkg"
+    renabap: str = "cache/renabap_caba.geojson"
 
 
 class ColectivosConfig(BaseModel):
@@ -130,6 +131,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         config.rutas.bus_stops = str(cache / "bus_stops.gpkg")
         config.rutas.bus_routes = str(cache / "bus_routes.gpkg")
         config.rutas.gcba_pois = str(cache / "gcba_pois.gpkg")
+        config.rutas.renabap = str(cache / "renabap_caba.geojson")
     return config
 
 

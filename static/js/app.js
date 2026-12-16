@@ -13,6 +13,7 @@ const CATEGORIES_URL = `${DATA_BASE}/categorias.json`;
 const CHUNKS_DIR = `${DATA_BASE}/chunks`;
 const POIS_DIR = `${DATA_BASE}/pois`;
 const COLECTIVOS_DIR = `${DATA_BASE}/colectivos`;
+const RENABAP_URL = `${DATA_BASE}/renabap.json`;
 
 const MAP_CENTER = [-34.6037, -58.3816];
 const MAP_ZOOM = 12;
@@ -23,6 +24,9 @@ const DEFAULT_BUS_INFO =
   "Un marcador por parada: ida y vuelta del mismo lugar van juntas. " +
   "El color del recorrido aproxima la librea de la línea; si no hay dato, " +
   "usa el color de la empresa operadora.";
+const DEFAULT_RENABAP_INFO =
+  "Polígonos aproximados de los barrios populares de CABA. Hacé clic en uno " +
+  "para ver su nombre y cantidad de familias.";
 const ISO_STYLE = {
   color: "#1b5e20",
   weight: 2,
@@ -47,7 +51,10 @@ const state = {
   isoLayer: null,
   busLayer: null,
   routeLayer: null,
+  renabapLayer: null,
   busStopsEnabled: false,
+  renabapEnabled: false,
+  renabapPromise: null,
   busStopsPromise: null,
   lineIndexPromise: null,
   routesPromise: null,
@@ -91,6 +98,11 @@ state.busLayer = L.markerClusterGroup({
 }).addTo(map);
 state.routeLayer = L.layerGroup().addTo(map);
 
+// Los barrios van debajo de los recorridos y los marcadores.
+map.createPane("renabapPane");
+map.getPane("renabapPane").style.zIndex = 390;
+state.renabapLayer = L.layerGroup().addTo(map);
+
 const sidebarEl = document.getElementById("sidebar");
 const statusEl = document.getElementById("status");
 const layersEl = document.getElementById("layers");
@@ -101,6 +113,8 @@ const toggleSidebarEl = document.getElementById("toggle-sidebar");
 const closeSidebarEl = document.getElementById("close-sidebar");
 const toggleBusStopsEl = document.getElementById("toggle-bus-stops");
 const busInfoEl = document.getElementById("bus-info");
+const toggleRenabapEl = document.getElementById("toggle-renabap");
+const renabapInfoEl = document.getElementById("renabap-info");
 const lineInputEl = document.getElementById("line-input");
 const lineOptionsEl = document.getElementById("line-options");
 const showLineEl = document.getElementById("show-line");
@@ -313,6 +327,90 @@ async function renderBusStops() {
   return shown;
 }
 
+/** Actualiza el mensaje de la sección de barrios populares. */
+function setRenabapInfo(message) {
+  renabapInfoEl.textContent = message;
+}
+
+/** Descarga los barrios populares una sola vez y cachea la promesa. */
+function getRenabap() {
+  if (!state.renabapPromise) {
+    state.renabapPromise = fetchJson(RENABAP_URL)
+      .then((data) => data.features || [])
+      .catch((error) => {
+        state.renabapPromise = null;
+        throw error;
+      });
+  }
+  return state.renabapPromise;
+}
+
+/** Arma el HTML del popup de un barrio popular. */
+function renabapPopupHtml(properties) {
+  const rows = [`<strong>${escapeHtml(properties.nombre || "Barrio popular")}</strong>`];
+  const place = [properties.comuna, properties.localidad]
+    .filter(Boolean)
+    .map(escapeHtml)
+    .join(" · ");
+  if (place) {
+    rows.push(`<span class="popup-cat">${place}</span>`);
+  }
+  const familias = Number(properties.familias);
+  if (Number.isFinite(familias) && familias > 0) {
+    rows.push(`${familias.toLocaleString("es-AR")} familias aprox.`);
+  }
+  rows.push('<span class="popup-source">Fuente: ReNaBaP (SISU)</span>');
+  return rows.join("<br>");
+}
+
+/** Muestra u oculta la capa de barrios populares del ReNaBaP. */
+async function renderRenabap() {
+  if (!state.renabapEnabled) {
+    state.renabapLayer.clearLayers();
+    setRenabapInfo(DEFAULT_RENABAP_INFO);
+    return;
+  }
+
+  setRenabapInfo("Cargando barrios populares...");
+  let features;
+  try {
+    features = await getRenabap();
+  } catch (error) {
+    if (state.renabapEnabled) {
+      setRenabapInfo(`No se pudieron cargar los barrios: ${error.message}`);
+    }
+    return;
+  }
+  if (!state.renabapEnabled) return;
+
+  state.renabapLayer.clearLayers();
+  if (!features.length) {
+    setRenabapInfo("No hay barrios populares para mostrar.");
+    return;
+  }
+
+  const layer = L.geoJSON(
+    { type: "FeatureCollection", features },
+    {
+      pane: "renabapPane",
+      bubblingMouseEvents: false,
+      style: {
+        color: "#b71c1c",
+        weight: 1.5,
+        opacity: 0.9,
+        fillColor: "#e53935",
+        fillOpacity: 0.12,
+      },
+      onEachFeature: (feature, featureLayer) => {
+        featureLayer.options.bubblingMouseEvents = false;
+        featureLayer.bindPopup(() => renabapPopupHtml(feature.properties));
+      },
+    },
+  );
+  state.renabapLayer.addLayer(layer);
+  setRenabapInfo(`${features.length} barrios populares del ReNaBaP en CABA.`);
+}
+
 /** Completa el datalist con las líneas disponibles. */
 function fillLineOptions(index) {
   const fragment = document.createDocumentFragment();
@@ -512,8 +610,8 @@ function setOrigin(latlng) {
 /** Dibuja el polígono de la isocrona de 15 minutos. */
 function drawIsochrone(geometry) {
   state.isoLayer.clearLayers();
-  const layer = L.geoJSON(geometry, { style: ISO_STYLE });
-  layer.bindTooltip("Isocrona de 15 minutos", { sticky: true });
+  // No interactiva: el clic debe llegar al mapa o a la capa de barrios.
+  const layer = L.geoJSON(geometry, { style: ISO_STYLE, interactive: false });
   layer.addTo(state.isoLayer);
 
   const bounds = layer.getBounds();
@@ -838,6 +936,11 @@ function bindEvents() {
   });
   closeSidebarEl.addEventListener("click", () => {
     sidebarEl.classList.remove("open");
+  });
+
+  toggleRenabapEl.addEventListener("change", () => {
+    state.renabapEnabled = toggleRenabapEl.checked;
+    renderRenabap();
   });
 
   toggleBusStopsEl.addEventListener("change", () => {

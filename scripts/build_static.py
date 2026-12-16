@@ -2,6 +2,7 @@
 
 Uso:
     python scripts/build_static.py [--force] [--cell-size 200] [--minutes 15]
+    python scripts/build_static.py --solo-renabap
 
 Requiere el cache de red peatonal y POIs (ver scripts/download_graph.py y
 scripts/download_pois.py).
@@ -17,6 +18,7 @@ from caba15.config import load_config
 from caba15.static_export import (
     DEFAULT_OUTPUT_DIR,
     export_colectivos_data,
+    export_renabap_data,
     export_static_data,
 )
 from caba15.utils.logging import configure_logging
@@ -80,6 +82,11 @@ def main() -> None:
         help="Genera solo la capa de colectivos (paradas lógicas, recorridos e índice).",
     )
     parser.add_argument(
+        "--solo-renabap",
+        action="store_true",
+        help="Genera solo la capa de barrios populares del ReNaBaP.",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="Regenera aunque exista el export anterior.",
@@ -98,6 +105,11 @@ def main() -> None:
     if args.solo_colectivos:
         colectivos = export_colectivos_data(args.output, simplify_m=args.simplify_lineas)
         print(json.dumps({"colectivos": colectivos}, ensure_ascii=False, indent=2))
+        return
+
+    if args.solo_renabap:
+        renabap = export_renabap_data(args.output)
+        print(json.dumps({"renabap": renabap}, ensure_ascii=False, indent=2))
         return
 
     summary = export_static_data(

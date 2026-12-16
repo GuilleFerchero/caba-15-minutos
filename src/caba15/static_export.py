@@ -43,6 +43,7 @@ from caba15.geo.bus_stops import load_bus_stops
 from caba15.geo.graph import load_routing_graph
 from caba15.geo.isochrones import walking_radius_m
 from caba15.geo.pois import load_pois
+from caba15.geo.renabap import load_renabap
 from caba15.livery import line_livery
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_OUTPUT_DIR = "static/data"
 COORD_DIGITS = 6
 COORD_DIGITS_ROUTES = 5
+COORD_DIGITS_RENABAP = 5
+RENABAP_SIMPLIFY_M = 15.0
 ROUTE_COLOR_FALLBACK = "#6a1b9a"
 COMPANY_SATURATION = 0.62
 COMPANY_LIGHTNESS = 0.42
@@ -522,9 +525,101 @@ def export_colectivos_data(
     return summary
 
 
+def _clean_int(value: Any) -> int | None:
+    """Convierte un valor numérico opcional a entero (``None`` si falta)."""
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _clean_text(value: Any) -> str | None:
+    """Devuelve el texto limpio o ``None`` si viene vacío."""
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _renabap_payload(
+    barrios: gpd.GeoDataFrame | None,
+    config: AppConfig,
+) -> dict[str, Any]:
+    """Simplifica los polígonos y arma el GeoJSON de barrios populares."""
+    empty = {"type": "FeatureCollection", "features": []}
+    if barrios is None or barrios.empty:
+        return empty
+
+    metric = barrios.to_crs(config.crs_metrico).copy()
+    metric = metric[metric.geometry.notna() & ~metric.geometry.is_empty]
+    metric["geometry"] = metric.geometry.simplify(
+        RENABAP_SIMPLIFY_M, preserve_topology=True
+    )
+    metric = metric[
+        metric.geometry.notna()
+        & ~metric.geometry.is_empty
+        & metric.geometry.geom_type.isin(["Polygon", "MultiPolygon"])
+    ]
+
+    geographic = metric.to_crs(config.crs_geografico)
+    features: list[dict[str, Any]] = []
+    for row in geographic.itertuples():
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {
+                    "id": _clean_int(getattr(row, "id_renabap", None)),
+                    "nombre": _clean_text(getattr(row, "nombre_barrio", None))
+                    or "Barrio popular",
+                    "comuna": _clean_text(getattr(row, "departamento", None)),
+                    "localidad": _clean_text(getattr(row, "localidad", None)),
+                    "familias": _clean_int(getattr(row, "familias_aproximadas", None)),
+                },
+                "geometry": _round_floats(
+                    mapping(row.geometry), COORD_DIGITS_RENABAP
+                ),
+            }
+        )
+    features.sort(key=lambda item: item["properties"]["nombre"].lower())
+    return {"type": "FeatureCollection", "features": features}
+
+
+def export_renabap_data(
+    output_dir: Path | str = DEFAULT_OUTPUT_DIR,
+    *,
+    renabap: gpd.GeoDataFrame | None = None,
+) -> dict[str, int]:
+    """Genera ``renabap.json`` con los barrios populares de CABA.
+
+    Si no hay cache, deja un warning y devuelve cero barrios para no romper el
+    resto de la exportación.
+    """
+    config = load_config()
+    output = Path(output_dir)
+    if not output.is_absolute():
+        output = resolve_path(str(output))
+    if renabap is None:
+        try:
+            renabap = load_renabap()
+        except (FileNotFoundError, ValueError) as exc:
+            logger.warning("No se pudo cargar ReNaBaP: %s", exc)
+            return {"barrios": 0}
+    payload = _renabap_payload(renabap, config)
+    _write_json(output / "renabap.json", payload)
+    summary = {"barrios": len(payload["features"])}
+    logger.info("Barrios populares exportados: %s", summary)
+    return summary
+
+
 def _summary_from_manifest(manifest: dict[str, Any], output: Path) -> dict[str, Any]:
     """Devuelve un resumen liviano a partir del manifiesto exportado."""
-    return {
+    summary = {
         "output": str(output),
         "cells": manifest["cells_total"],
         "chunks": manifest["chunks_total"],
@@ -532,6 +627,11 @@ def _summary_from_manifest(manifest: dict[str, Any], output: Path) -> dict[str, 
         "minutes": manifest["minutes"],
         "cell_size_m": manifest["cell_size_m"],
     }
+    renabap_file = output / "renabap.json"
+    if renabap_file.exists():
+        data = json.loads(renabap_file.read_text(encoding="utf-8"))
+        summary["renabap"] = {"barrios": len(data.get("features", []))}
+    return summary
 
 
 def export_static_data(
@@ -549,6 +649,7 @@ def export_static_data(
     bus_stops: gpd.GeoDataFrame | None = None,
     bus_routes: gpd.GeoDataFrame | None = None,
     routes_simplify_m: float | None = None,
+    renabap: gpd.GeoDataFrame | None = None,
 ) -> dict[str, Any]:
     """Genera todos los archivos estáticos de la aplicación.
 
@@ -567,9 +668,10 @@ def export_static_data(
         bus_stops: Paradas lógicas opcionales para la capa de colectivos.
         bus_routes: Recorridos opcionales para la capa de colectivos.
         routes_simplify_m: Simplificación de los recorridos en metros.
+        renabap: Barrios populares opcionales (para tests).
 
     Returns:
-        Resumen con cantidad de celdas, chunks, POIs y colectivos exportados.
+        Resumen con cantidad de celdas, chunks, POIs, colectivos y barrios.
     """
     config = load_config()
     if minutes not in config.isocronas_minutos:
@@ -592,6 +694,7 @@ def export_static_data(
     if output.exists() and force:
         for subdirectory in ("chunks", "pois", "colectivos"):
             shutil.rmtree(output / subdirectory, ignore_errors=True)
+        (output / "renabap.json").unlink(missing_ok=True)
 
     routing_graph = graph if graph is not None else load_routing_graph()
     poi_frame = (
@@ -676,7 +779,9 @@ def export_static_data(
         bus_stops=bus_stops,
         bus_routes=bus_routes,
     )
+    renabap_summary = export_renabap_data(output, renabap=renabap)
     summary = _summary_from_manifest(manifest, output)
     summary["colectivos"] = colectivos
+    summary["renabap"] = renabap_summary
     logger.info("Exportación estática lista: %s", summary)
     return summary

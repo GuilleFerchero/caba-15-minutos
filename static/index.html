@@ -78,6 +78,20 @@
 
       <section class="block">
         <div class="block-header">
+          <h2>Barrios populares</h2>
+        </div>
+        <label class="bus-toggle">
+          <input type="checkbox" id="toggle-renabap" />
+          <span class="layer-label">Mostrar barrios del ReNaBaP</span>
+        </label>
+        <p id="renabap-info" class="muted" aria-live="polite">
+          Polígonos aproximados de los barrios populares de CABA. Hacé clic en
+          uno para ver su nombre y cantidad de familias.
+        </p>
+      </section>
+
+      <section class="block">
+        <div class="block-header">
           <h2>Composición</h2>
           <div class="segmented" role="group" aria-label="Tipo de gráfico">
             <button type="button" data-chart="doughnut" class="active">Torta</button>
@@ -124,7 +138,14 @@
               rel="noopener noreferrer"
               >Secretaría de Transporte</a
             >
-            (CC-BY-4.0).
+            (CC-BY-4.0). Barrios populares:
+            <a
+              href="https://www.argentina.gob.ar/obras-publicas/sisu/renabap"
+              target="_blank"
+              rel="noopener noreferrer"
+              >ReNaBaP</a
+            >
+            (SISU).
           </p>
         </div>
         <div class="contacto">
