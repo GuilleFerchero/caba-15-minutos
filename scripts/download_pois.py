@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import time
 
 import geopandas as gpd
@@ -21,6 +22,29 @@ logger = logging.getLogger(__name__)
 
 RETRIES = 3
 RETRY_BACKOFF_S = 5.0
+# Si una instancia de Overpass falla o está saturada, se prueba la siguiente.
+OVERPASS_URLS = (
+    "https://overpass-api.de/api",
+    "https://overpass.kumi.systems/api",
+    "https://overpass.private.coffee/api",
+)
+
+
+def _relax_dns_pinning() -> None:
+    """Evita que OSMnx fije una única IP de Overpass (puede estar caída)."""
+    try:
+        from osmnx import _http as _osmnx_http
+
+        _osmnx_http._config_dns = lambda _url: None
+    except Exception as exc:  # noqa: BLE001 - si cambia la API interna se sigue igual
+        logger.debug("No se pudo relajar el pin de DNS de OSMnx: %s", exc)
+
+
+def _overpass_urls() -> list[str]:
+    """Devuelve las instancias de Overpass a usar (la variable de entorno pisa la lista)."""
+    configured = os.environ.get("OVERPASS_URLS", "").strip()
+    urls = [url.strip().rstrip("/") for url in configured.split(",") if url.strip()]
+    return urls or list(OVERPASS_URLS)
 
 
 def _extract_name(row: pd.Series) -> str | None:
@@ -33,19 +57,32 @@ def _extract_name(row: pd.Series) -> str | None:
 
 
 def _download_tag(place: str, tag: str, values: list[str]) -> gpd.GeoDataFrame:
-    """Descarga los features de un tag de OSM con reintentos ante fallos de red."""
+    """Descarga los features de un tag de OSM con reintentos y Overpass alternativo."""
     tags = {tag: values}
-    for attempt in range(1, RETRIES + 1):
+    urls = _overpass_urls()
+    attempts = RETRIES * len(urls)
+    last_error: Exception | None = None
+    for attempt in range(attempts):
+        url = urls[attempt % len(urls)]
         try:
-            logger.info("Descargando %s=%s (intento %s)", tag, values, attempt)
+            ox.settings.overpass_url = url
+            logger.info(
+                "Descargando %s=%s con %s (intento %s/%s)",
+                tag,
+                values,
+                url,
+                attempt + 1,
+                attempts,
+            )
             return ox.features_from_place(place, tags=tags)
         except Exception as exc:  # noqa: BLE001 - se reintenta cualquier fallo de red
-            if attempt == RETRIES:
-                raise
-            wait = RETRY_BACKOFF_S * attempt
-            logger.warning("Falló %s (%s). Reintento en %.0fs.", tag, exc, wait)
+            last_error = exc
+            if attempt == attempts - 1:
+                break
+            wait = RETRY_BACKOFF_S * (attempt + 1)
+            logger.warning("Falló %s con %s (%s). Reintento en %.0fs.", tag, url, exc, wait)
             time.sleep(wait)
-    raise RuntimeError("Descarga inalcanzable")  # pragma: no cover
+    raise RuntimeError(f"No se pudo descargar {tag}={values}") from last_error
 
 
 def main() -> None:
@@ -65,6 +102,7 @@ def main() -> None:
 
     config = load_config()
     configure_logging()
+    _relax_dns_pinning()
     target = resolve_path(config.rutas.pois)
 
     # Con --force o --categorias se piden datos frescos a Overpass y no se

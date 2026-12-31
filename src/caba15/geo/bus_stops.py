@@ -202,8 +202,15 @@ def build_bus_stops(csv_path: Path, bbox: list[float] | None = None) -> gpd.GeoD
         GeoDataFrame en EPSG:4326 con ``nombre``, ``props`` y ``geometry``.
     """
     df = pd.read_csv(csv_path, encoding="utf-8-sig")
-    df["lat"] = pd.to_numeric(df["coord_Y"], errors="coerce")
-    df["lon"] = pd.to_numeric(df["coord_X"], errors="coerce")
+    # El CSV oficial cambió los encabezados de ``coord_X``/``coord_Y`` a
+    # ``Coord_X``/``Coord_Y``; se resuelven sin distinguir mayúsculas.
+    columns = {str(column).strip().lower(): column for column in df.columns}
+    for required in ("coord_x", "coord_y", "direccion"):
+        if required not in columns:
+            raise ValueError(f"El CSV de paradas no tiene la columna {required}.")
+    lon_col, lat_col = columns["coord_x"], columns["coord_y"]
+    df["lat"] = pd.to_numeric(df[lat_col], errors="coerce")
+    df["lon"] = pd.to_numeric(df[lon_col], errors="coerce")
     df = df.dropna(subset=["lat", "lon"])
 
     if bbox:
@@ -212,7 +219,9 @@ def build_bus_stops(csv_path: Path, bbox: list[float] | None = None) -> gpd.GeoD
 
     records = [
         {
-            "nombre": str(row["DIRECCION"]).strip() if pd.notna(row["DIRECCION"]) else None,
+            "nombre": str(row[columns["direccion"]]).strip()
+            if pd.notna(row[columns["direccion"]])
+            else None,
             "props": json.dumps({"lineas": _lineas(row)}, ensure_ascii=False),
             "geometry": Point(float(row["lon"]), float(row["lat"])),
         }

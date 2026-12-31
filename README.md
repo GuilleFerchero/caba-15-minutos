@@ -165,13 +165,13 @@ cache. Cada parada expone en `props.lineas` la lista
 de `{linea, sentido}` (sentido `Ida`/`Vuelta`).
 
 El export estático **incluye las paradas de colectivo dentro de `transporte`**
-(suman 6.099 POIs y engordan el JSON de esa categoría). El flag `--sin-paradas`
+(suman ~6.059 POIs y engordan el JSON de esa categoría). El flag `--sin-paradas`
 permite generar un export más liviano sin ellas; el endpoint de la API también
 las devuelve.
 
 Al cargarlas (API, export y capa de colectivos), los postes a ≤60 m que
 comparten alguna línea se fusionan en una **parada lógica** (`colectivos.
-distancia_parada_logica_m`): 7.027 postes quedan en 6.099 paradas. Así la ida y
+distancia_parada_logica_m`): 7.011 postes quedan en 6.059 paradas. Así la ida y
 la vuelta de una línea a la misma altura se muestran juntas en un solo marcador
 con `props.lineas` (p. ej. `Línea 12 · ida y vuelta`), sin duplicar puntos.
 
@@ -194,7 +194,8 @@ en `cache/bus_routes.gpkg`:
 
 - **AMBA** (Secretaría de Transporte, datos.gob.ar, KML jun-2022): 1.128
   trayectos de 138 líneas en toda el área metropolitana, con la razón social de
-  la empresa operadora (`Razon_soci`).
+  la empresa operadora (`Razon_soci`). El export combinado actual tiene 1.138
+  trayectos de 139 líneas.
 - **CABA** (Buenos Aires Data, GeoJSON 2019): solo aporta las líneas ausentes en
   el KML (hoy `EBUS`, asignada a `GCBA` porque el GeoJSON no trae empresa).
 
@@ -283,9 +284,26 @@ La app publicada usa un export precomputado:
   selector de línea con trazados simplificados bajo demanda, coloreados con una
   librea aproximada por línea (fallback por empresa si falta el dato).
 
-Con el export por defecto (paradas incluidas en `transporte`) son 26.849 POIs y
-11,23 MB en total, 1,45 MB comprimidos. Los datos de `static/data/` se
+Con el export por defecto (paradas incluidas en `transporte`) son 26.845 POIs.
+El pie del panel muestra la **fecha de actualización de los datos**, que sale
+del campo `generado` de `static/data/grid.json` (se genera al correr
+`python scripts/build_static.py --force`). Los datos de `static/data/` se
 versionan; `cache/` no.
+
+Para actualizar la base de datos:
+
+```powershell
+python scripts/download_pois.py --force
+python scripts/download_gcba_pois.py --force
+python scripts/download_bus_stops.py --force
+python scripts/download_renabap.py --force
+python scripts/download_bus_routes.py --force   # trimestral
+python scripts/build_static.py --force
+```
+
+`download_pois.py` prueba instancias alternativas de Overpass si la principal
+falla (se puede fijar la lista con la variable `OVERPASS_URLS`, separada por
+comas).
 
 ## Subagentes de opencode
 

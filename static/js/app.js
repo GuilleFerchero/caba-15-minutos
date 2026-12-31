@@ -119,6 +119,7 @@ const lineInputEl = document.getElementById("line-input");
 const lineOptionsEl = document.getElementById("line-options");
 const showLineEl = document.getElementById("show-line");
 const clearLineEl = document.getElementById("clear-line");
+const dataUpdatedEl = document.getElementById("data-updated");
 
 const originIcon = L.divIcon({
   className: "origin-icon",
@@ -131,6 +132,27 @@ const originIcon = L.divIcon({
 function setStatus(message, kind = "") {
   statusEl.textContent = message;
   statusEl.className = `status${kind ? ` ${kind}` : ""}`;
+}
+
+/** Da formato argentino (dd/mm/aaaa) a la fecha de generación del export. */
+function formatUpdatedDate(isoString) {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(date);
+}
+
+/** Muestra en el pie la fecha de la última actualización de los datos. */
+function renderUpdatedDate(generatedAt) {
+  const formatted = formatUpdatedDate(generatedAt);
+  if (!formatted) return;
+  dataUpdatedEl.textContent = `Datos actualizados al ${formatted}.`;
+  dataUpdatedEl.title = `Export generado: ${generatedAt}`;
+  dataUpdatedEl.hidden = false;
 }
 
 /** Escapa texto para insertarlo en HTML de popups. */
@@ -985,6 +1007,7 @@ async function init() {
       chunk,
       index,
     }));
+    renderUpdatedDate(grid.generado);
 
     buildCategories(categories);
     bindEvents();

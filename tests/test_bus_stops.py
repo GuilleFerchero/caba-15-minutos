@@ -98,6 +98,20 @@ def test_build_bus_stops_filtra_bbox(tmp_path: Path) -> None:
     assert gdf.iloc[0]["nombre"] == "906 MITRE"
 
 
+def test_build_bus_stops_columnas_mayusculas(tmp_path: Path) -> None:
+    """El CSV oficial usa ``Coord_X``/``Coord_Y``; se aceptan ambos formatos."""
+    path = _write_csv(tmp_path)
+    frame = pd.read_csv(path)
+    frame = frame.rename(columns={"coord_X": "Coord_X", "coord_Y": "Coord_Y"})
+    frame.to_csv(path, index=False)
+
+    gdf = build_bus_stops(path)
+
+    assert len(gdf) == 2
+    assert gdf.iloc[0].geometry.x == -58.371
+    assert gdf.iloc[0].geometry.y == -34.625
+
+
 def _stops_for_merge() -> gpd.GeoDataFrame:
     """Postes sintéticos: dos de la línea 12 a ~30 m, otro a ~30 m y uno a ~150 m."""
     lon, lat = -58.39, -34.60
